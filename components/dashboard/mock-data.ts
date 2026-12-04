@@ -1,14 +1,6 @@
-import type { DashboardDocument, NavSection } from "./types";
+import type { DashboardDocument, DashboardUser, NavSection } from "./types";
 
-export const navSections: NavSection[] = [
-  {
-    title: "Documents",
-    items: [
-      { label: "My files", href: "/dashboard", count: 12 },
-      { label: "Shared with me", href: "/dashboard/shared", count: 4 },
-    ],
-  },
-];
+export const currentUser: DashboardUser = { name: "Guy Elyashar", initials: "GE" };
 
 export const documents: DashboardDocument[] = [
   {
@@ -19,6 +11,7 @@ export const documents: DashboardDocument[] = [
     uploadedAt: "Dec 2, 2025",
     updatedAt: "an hour ago",
     owner: { name: "Agustin Dimayuga", initials: "AD" },
+    sharedWith: ["Guy Elyashar"],
   },
   {
     id: "2",
@@ -28,6 +21,7 @@ export const documents: DashboardDocument[] = [
     uploadedAt: "Dec 2, 2025",
     updatedAt: "an hour ago",
     owner: { name: "Guy Elyashar", initials: "GE" },
+    sharedWith: [],
   },
   {
     id: "3",
@@ -37,6 +31,7 @@ export const documents: DashboardDocument[] = [
     uploadedAt: "Dec 3, 2025",
     updatedAt: "15 minutes ago",
     owner: { name: "Agustin Dimayuga", initials: "AD" },
+    sharedWith: ["Guy Elyashar"],
   },
   {
     id: "4",
@@ -46,6 +41,7 @@ export const documents: DashboardDocument[] = [
     uploadedAt: "Dec 3, 2025",
     updatedAt: "15 minutes ago",
     owner: { name: "Guy Elyashar", initials: "GE" },
+    sharedWith: [],
   },
   {
     id: "5",
@@ -55,6 +51,7 @@ export const documents: DashboardDocument[] = [
     uploadedAt: "Dec 4, 2025",
     updatedAt: "a moment ago",
     owner: { name: "Agustin Dimayuga", initials: "AD" },
+    sharedWith: ["Guy Elyashar"],
   },
   {
     id: "6",
@@ -64,5 +61,30 @@ export const documents: DashboardDocument[] = [
     uploadedAt: "Dec 4, 2025",
     updatedAt: "a moment ago",
     owner: { name: "Guy Elyashar", initials: "GE" },
+    sharedWith: [],
+  },
+];
+
+export function getMyFiles(user: DashboardUser): DashboardDocument[] {
+  return documents.filter((doc) => doc.owner.name === user.name);
+}
+
+export function getSharedWithMe(user: DashboardUser): DashboardDocument[] {
+  return documents.filter(
+    (doc) => doc.owner.name !== user.name && doc.sharedWith.includes(user.name),
+  );
+}
+
+export function getVisibleDocuments(user: DashboardUser): DashboardDocument[] {
+  return [...getMyFiles(user), ...getSharedWithMe(user)];
+}
+
+export const navSections: NavSection[] = [
+  {
+    title: "Documents",
+    items: [
+      { label: "My files", href: "/dashboard/my-files", count: getMyFiles(currentUser).length },
+      { label: "Shared with me", href: "/dashboard/shared", count: getSharedWithMe(currentUser).length },
+    ],
   },
 ];

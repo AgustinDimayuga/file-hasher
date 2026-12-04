@@ -1,9 +1,14 @@
+"use client";
+
 import { LayoutDashboard, Settings, Upload } from "lucide-react";
 import Link from "next/link";
-import { navSections } from "./mock-data";
+import { usePathname } from "next/navigation";
+import { currentUser, navSections } from "./mock-data";
 import { Avatar } from "./avatar";
 
 export function Sidebar() {
+  const pathname = usePathname();
+
   return (
     <aside className="flex h-full w-64 shrink-0 flex-col border-r border-zinc-200 bg-white p-4 dark:border-zinc-800 dark:bg-zinc-950">
       <div className="px-2 text-lg font-semibold">SecureShare</div>
@@ -16,7 +21,11 @@ export function Sidebar() {
       <nav className="mt-6 flex flex-1 flex-col gap-6">
         <Link
           href="/dashboard"
-          className="flex items-center gap-2 rounded-lg bg-zinc-100 px-3 py-2 text-sm font-medium dark:bg-zinc-900"
+          className={`flex items-center gap-2 rounded-lg px-3 py-2 text-sm font-medium ${
+            pathname === "/dashboard"
+              ? "bg-zinc-100 dark:bg-zinc-900"
+              : "text-zinc-600 hover:bg-zinc-100 dark:text-zinc-300 dark:hover:bg-zinc-900"
+          }`}
         >
           <LayoutDashboard className="h-4 w-4" />
           Dashboard
@@ -30,7 +39,11 @@ export function Sidebar() {
                 <Link
                   key={item.href}
                   href={item.href}
-                  className="flex items-center justify-between rounded-lg px-3 py-2 text-sm text-zinc-600 hover:bg-zinc-100 dark:text-zinc-300 dark:hover:bg-zinc-900"
+                  className={`flex items-center justify-between rounded-lg px-3 py-2 text-sm ${
+                    pathname === item.href
+                      ? "bg-zinc-100 font-medium dark:bg-zinc-900"
+                      : "text-zinc-600 hover:bg-zinc-100 dark:text-zinc-300 dark:hover:bg-zinc-900"
+                  }`}
                 >
                   <span>{item.label}</span>
                   {item.count !== undefined && (
@@ -52,7 +65,7 @@ export function Sidebar() {
       </Link>
 
       <div className="mt-4 border-t border-zinc-200 pt-4 dark:border-zinc-800">
-        <Avatar initials="AD" name="Agustin Dimayuga" />
+        <Avatar initials={currentUser.initials} name={currentUser.name} />
       </div>
     </aside>
   );

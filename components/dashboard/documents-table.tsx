@@ -1,7 +1,7 @@
-import { MoreVertical } from "lucide-react";
 import type { DashboardDocument } from "./types";
 import { FileIcon } from "./file-icon";
 import { Avatar } from "./avatar";
+import { RowActions } from "./row-actions";
 
 export function DocumentsTable({ documents }: { documents: DashboardDocument[] }) {
   return (
@@ -35,8 +35,8 @@ export function DocumentsTable({ documents }: { documents: DashboardDocument[] }
             <td className="py-3 pr-4">
               <Avatar initials={doc.owner.initials} name={doc.owner.name} />
             </td>
-            <td className="py-3 text-zinc-400">
-              <MoreVertical className="h-4 w-4" />
+            <td className="py-3 text-right">
+              <RowActions />
             </td>
           </tr>
         ))}

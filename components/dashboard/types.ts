@@ -1,5 +1,10 @@
 export type FileKind = "pdf" | "spreadsheet" | "archive" | "image" | "doc" | "other";
 
+export type DashboardUser = {
+  name: string;
+  initials: string;
+};
+
 export type DashboardDocument = {
   id: string;
   name: string;
@@ -7,10 +12,8 @@ export type DashboardDocument = {
   sizeLabel: string;
   uploadedAt: string;
   updatedAt: string;
-  owner: {
-    name: string;
-    initials: string;
-  };
+  owner: DashboardUser;
+  sharedWith: string[];
 };
 
 export type NavItem = {
