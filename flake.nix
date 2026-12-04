@@ -28,12 +28,15 @@
               pnpm
               postgresql_17
               supabase-cli
+              playwright-driver.browsers
               openssl
               git
             ];
 
             shellHook = ''
               export PATH="$PWD/node_modules/.bin:$PATH"
+              export PLAYWRIGHT_BROWSERS_PATH="${pkgs.playwright-driver.browsers}"
+              export PLAYWRIGHT_SKIP_BROWSER_DOWNLOAD=1
               echo "SecureShare dev shell: node $(node --version), pnpm $(pnpm --version)"
             '';
           };

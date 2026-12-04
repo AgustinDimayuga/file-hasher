@@ -1,0 +1,46 @@
+import { MoreVertical } from "lucide-react";
+import type { DashboardDocument } from "./types";
+import { FileIcon } from "./file-icon";
+import { Avatar } from "./avatar";
+
+export function DocumentsTable({ documents }: { documents: DashboardDocument[] }) {
+  return (
+    <table className="w-full border-collapse text-left">
+      <thead>
+        <tr className="border-b border-zinc-200 text-xs text-zinc-500 dark:border-zinc-800">
+          <th className="py-3 pr-4 font-medium">File name</th>
+          <th className="py-3 pr-4 font-medium">Date uploaded</th>
+          <th className="py-3 pr-4 font-medium">Last updated</th>
+          <th className="py-3 pr-4 font-medium">Owner</th>
+          <th className="w-8 py-3" />
+        </tr>
+      </thead>
+      <tbody>
+        {documents.map((doc) => (
+          <tr
+            key={doc.id}
+            className="border-b border-zinc-100 text-sm hover:bg-zinc-50 dark:border-zinc-900 dark:hover:bg-zinc-900/50"
+          >
+            <td className="py-3 pr-4">
+              <div className="flex items-center gap-3">
+                <FileIcon kind={doc.kind} />
+                <div>
+                  <div className="font-medium">{doc.name}</div>
+                  <div className="text-xs text-zinc-400">{doc.sizeLabel}</div>
+                </div>
+              </div>
+            </td>
+            <td className="py-3 pr-4 text-zinc-500">{doc.uploadedAt}</td>
+            <td className="py-3 pr-4 text-zinc-500">{doc.updatedAt}</td>
+            <td className="py-3 pr-4">
+              <Avatar initials={doc.owner.initials} name={doc.owner.name} />
+            </td>
+            <td className="py-3 text-zinc-400">
+              <MoreVertical className="h-4 w-4" />
+            </td>
+          </tr>
+        ))}
+      </tbody>
+    </table>
+  );
+}
