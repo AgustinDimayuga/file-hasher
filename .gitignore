@@ -16,6 +16,7 @@ coverage/
 # next.js
 .next/
 out/
+AGENTS.md
 
 # production
 build/

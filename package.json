@@ -1,5 +1,5 @@
 {
-  "name": "frontend",
+  "name": "secureshare",
   "version": "0.1.0",
   "private": true,
   "scripts": {
@@ -23,5 +23,5 @@
     "tailwindcss": "^4",
     "typescript": "^5"
   },
-  "packageManager": "pnpm@12.4.2"
+  "packageManager": "pnpm@12.9.0"
 }
