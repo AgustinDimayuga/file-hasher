@@ -36,7 +36,7 @@ export function DocumentsTable({ documents }: { documents: DashboardDocument[] }
               <Avatar initials={doc.owner.initials} name={doc.owner.name} />
             </td>
             <td className="py-3 text-right">
-              <RowActions />
+              <RowActions documentId={doc.id} fileName={doc.name} />
             </td>
           </tr>
         ))}
