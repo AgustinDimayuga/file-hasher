@@ -1,13 +1,17 @@
 import { DocumentsSection } from "@/components/dashboard/documents-section";
-import { currentUser, getSharedWithMe } from "@/components/dashboard/mock-data";
+import { getCurrentUser } from "@/lib/auth/current-user";
+import { getSharedWithMe } from "@/lib/data/documents";
 
-export default function SharedWithMePage() {
+export default async function SharedWithMePage() {
+  const user = await getCurrentUser();
+  const documents = await getSharedWithMe(user.id);
+
   return (
     <DocumentsSection
       pageTitle="Shared with me"
       sectionTitle="Shared with me"
       sectionDescription="Files other users have given you access to."
-      documents={getSharedWithMe(currentUser)}
+      documents={documents}
     />
   );
 }

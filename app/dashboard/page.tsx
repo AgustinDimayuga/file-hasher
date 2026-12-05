@@ -1,13 +1,17 @@
 import { DocumentsSection } from "@/components/dashboard/documents-section";
-import { currentUser, getVisibleDocuments } from "@/components/dashboard/mock-data";
+import { getCurrentUser } from "@/lib/auth/current-user";
+import { getVisibleDocuments } from "@/lib/data/documents";
 
-export default function DashboardPage() {
+export default async function DashboardPage() {
+  const user = await getCurrentUser();
+  const documents = await getVisibleDocuments(user.id);
+
   return (
     <DocumentsSection
       pageTitle="Dashboard"
       sectionTitle="All documents"
       sectionDescription="Overview of every file or document that you have stored."
-      documents={getVisibleDocuments(currentUser)}
+      documents={documents}
     />
   );
 }
