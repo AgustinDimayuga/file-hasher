@@ -30,20 +30,16 @@ export async function signUp(_prevState: AuthResult | null, formData: FormData):
   const firstName = String(formData.get("firstName") ?? "").trim();
   const lastName = String(formData.get("lastName") ?? "").trim();
   const email = String(formData.get("email") ?? "").trim().toLowerCase();
-  const password = String(formData.get("password") ?? "");
-  const confirmPassword = String(formData.get("confirmPassword") ?? "");
+  const passphrase = String(formData.get("passphrase") ?? "");
 
-  if (!firstName || !lastName || !email || !password) {
+  if (!firstName || !lastName || !email || !passphrase) {
     return { success: false, error: "All fields are required." };
   }
   if (!isValidEmail(email)) {
     return { success: false, error: "Enter a valid email address." };
   }
-  if (password.length < 8) {
-    return { success: false, error: "Password must be at least 8 characters." };
-  }
-  if (password !== confirmPassword) {
-    return { success: false, error: "Passwords do not match." };
+  if (passphrase.split(' ').length !== 6){
+    return {success: false, error: "Invalid passphrase"}
   }
 
   const supabase = createSupabaseServerClient();
@@ -54,7 +50,7 @@ export async function signUp(_prevState: AuthResult | null, formData: FormData):
     return { success: false, error: "An account with that email already exists." };
   }
 
-  const passwordHash = await bcrypt.hash(password, BCRYPT_ROUNDS);
+  const passwordHash = await bcrypt.hash(passphrase, BCRYPT_ROUNDS);
 
   const { data: user, error } = await supabase
     .from("users")
@@ -75,11 +71,11 @@ export async function signUp(_prevState: AuthResult | null, formData: FormData):
 
 export async function logIn(_prevState: AuthResult | null, formData: FormData): Promise<AuthResult> {
   const email = String(formData.get("email") ?? "").trim().toLowerCase();
-  const password = String(formData.get("password") ?? "");
+  const passphrase = String(formData.get("passphrase") ?? "");
 
-  const genericError: AuthResult = { success: false, error: "Invalid email or password." };
+  const genericError: AuthResult = { success: false, error: "Invalid email or passphrase." };
 
-  if (!email || !password) {
+  if (!email || !passphrase) {
     return genericError;
   }
 
@@ -93,7 +89,7 @@ export async function logIn(_prevState: AuthResult | null, formData: FormData): 
 
   if (!user) return genericError;
 
-  const passwordMatches = await bcrypt.compare(password, user.password_hash);
+  const passwordMatches = await bcrypt.compare(passphrase, user.password_hash);
   if (!passwordMatches) return genericError;
 
   const token = signSessionToken({ sub: user.id, email: user.email });
