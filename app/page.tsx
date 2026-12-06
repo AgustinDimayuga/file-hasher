@@ -52,7 +52,7 @@ export default function LoginPage() {
         onSubmit={handleSubmit}
         className="w-full max-w-sm rounded-xl border border-zinc-200 bg-white p-6 shadow-sm dark:border-zinc-800 dark:bg-zinc-900"
       >
-        <h1 className="text-xl font-semibold text-zinc-900 dark:text-zinc-100">Log in to SecureShare</h1>
+        <h1 className="text-xl font-semibold text-zinc-900 dark:text-zinc-100">SecureShare</h1>
 
         <div className="mt-6 flex flex-col gap-4">
           <label className="flex flex-col gap-1 text-sm">
@@ -66,9 +66,9 @@ export default function LoginPage() {
           </label>
 
           <label className="flex flex-col gap-1 text-sm">
-            <span className="text-zinc-600 dark:text-zinc-400">Password</span>
+            <span className="text-zinc-600 dark:text-zinc-400">Passphrase</span>
             <input
-              name="password"
+              name="passphrase"
               type="password"
               required
               className="rounded-lg border border-zinc-200 px-3 py-2 text-sm outline-none focus:border-indigo-500 dark:border-zinc-700 dark:bg-zinc-800"
