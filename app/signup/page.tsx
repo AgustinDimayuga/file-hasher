@@ -90,7 +90,9 @@ export default function SignupPage() {
     setError(null);
     setIsPending(true);
 
-    const result = await signUp(null, new FormData(event.currentTarget));
+    const formData = new FormData(event.currentTarget)
+    formData.set("passphrase", passphrase);
+    const result = await signUp(null, formData);
 
     if (result.success) {
       setToken(result.token);
