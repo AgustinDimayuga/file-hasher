@@ -4,7 +4,6 @@ import { useState, type FormEvent } from "react";
 import { useRouter } from "next/navigation";
 import { grantFileException } from "@/lib/actions/organizations";
 import { Spinner } from "@/components/ui/spinner";
-import type { OrganizationDetail } from "@/lib/data/organizations";
 
 export function GrantExceptionDialog({
   orgId,
@@ -15,7 +14,7 @@ export function GrantExceptionDialog({
 }: {
   orgId: string;
   fileId: string;
-  members: OrganizationDetail["members"];
+  members: { id: string; fullName: string }[];
   alreadyCoveredMemberIds: Set<string>;
   onClose: () => void;
 }) {

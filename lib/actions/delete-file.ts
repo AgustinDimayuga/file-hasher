@@ -3,6 +3,7 @@
 import { revalidatePath } from "next/cache";
 import { createSupabaseServerClient } from "@/lib/supabase/server";
 import { getCurrentUser } from "@/lib/auth/current-user";
+import { getManagedFolderIds } from "@/lib/data/organizations";
 
 const BUCKET = "secure-files";
 
@@ -28,6 +29,22 @@ export async function deleteFile(fileId: string): Promise<DeleteFileResult> {
 
   if (file.owner_id !== user.id) {
     return { success: false, error: "Only the file owner can delete this file." };
+  }
+
+  const { data: orgShares } = await supabase
+    .from("organization_shared_files")
+    .select("org_id, folder_id")
+    .eq("file_id", fileId);
+
+  for (const share of orgShares ?? []) {
+    const managed = await getManagedFolderIds(share.org_id, user.id);
+    const canManageThisShare = managed === "all" || (share.folder_id !== null && managed.includes(share.folder_id));
+    if (!canManageThisShare) {
+      return {
+        success: false,
+        error: "This file is shared with an organization. Only someone who manages that folder can delete it.",
+      };
+    }
   }
 
   const { error: storageError } = await supabase.storage.from(BUCKET).remove([file.storage_path]);

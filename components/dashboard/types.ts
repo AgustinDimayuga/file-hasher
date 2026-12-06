@@ -13,6 +13,7 @@ export type DashboardDocument = {
   uploadedAt: string;
   updatedAt: string;
   owner: DashboardUser;
+  canDelete: boolean;
 };
 
 export type NavItem = {

@@ -4,8 +4,10 @@ import { useState, useTransition } from "react";
 import { useRouter } from "next/navigation";
 import { ChevronDown, ChevronRight, Plus, Trash2, X } from "lucide-react";
 import type { OrganizationDetail } from "@/lib/data/organizations";
-import { revokeFileException, setRoleFileAccess, unshareFileFromOrg } from "@/lib/actions/organizations";
+import { revokeFileException, setFileFolder, setRoleFileAccess, unshareFileFromOrg } from "@/lib/actions/organizations";
 import { ConfirmDialog } from "@/components/dashboard/confirm-dialog";
+import { Checkbox } from "@/components/ui/checkbox";
+import { sortFoldersWithDepth } from "@/lib/data/folder-tree";
 import { GrantExceptionDialog } from "./grant-exception-dialog";
 
 export function SharedFilesPanel({ organization }: { organization: OrganizationDetail }) {
@@ -39,6 +41,16 @@ export function SharedFilesPanel({ organization }: { organization: OrganizationD
   async function handleToggleRole(roleId: string, fileId: string, grant: boolean) {
     setError(null);
     const result = await setRoleFileAccess(roleId, fileId, grant);
+    if (!result.success) {
+      setError(result.error);
+      return;
+    }
+    startTransition(() => router.refresh());
+  }
+
+  async function handleFolderChange(fileId: string, folderId: string | null) {
+    setError(null);
+    const result = await setFileFolder(organization.id, fileId, folderId);
     if (!result.success) {
       setError(result.error);
       return;
@@ -100,7 +112,14 @@ export function SharedFilesPanel({ organization }: { organization: OrganizationD
                 >
                   {isExpanded ? <ChevronDown className="h-4 w-4" /> : <ChevronRight className="h-4 w-4" />}
                   <div>
-                    <div className="font-medium">{file.originalName}</div>
+                    <div className="flex items-center gap-2">
+                      <span className="font-medium">{file.originalName}</span>
+                      {file.folderName && (
+                        <span className="rounded-full bg-zinc-100 px-2 py-0.5 text-xs text-zinc-600 dark:bg-zinc-800 dark:text-zinc-300">
+                          {file.folderName}
+                        </span>
+                      )}
+                    </div>
                     <div className="text-xs text-zinc-500">Shared by {file.sharedBy}</div>
                   </div>
                 </button>
@@ -116,17 +135,40 @@ export function SharedFilesPanel({ organization }: { organization: OrganizationD
 
               {isExpanded && (
                 <div className="border-t border-zinc-100 px-4 py-3 dark:border-zinc-900">
+                  {(organization.canManageAllFolders ||
+                    file.folderId === null ||
+                    organization.managedFolderIds.includes(file.folderId)) && (
+                    <div className="mb-4">
+                      <div className="text-xs font-medium uppercase text-zinc-400">Folder</div>
+                      <select
+                        value={file.folderId ?? ""}
+                        onChange={(event) => handleFolderChange(file.fileId, event.target.value || null)}
+                        className="mt-2 rounded-lg border border-zinc-200 bg-transparent px-2 py-1 text-sm dark:border-zinc-700 dark:bg-zinc-800"
+                      >
+                        <option value="">No folder</option>
+                        {sortFoldersWithDepth(
+                          organization.canManageAllFolders
+                            ? organization.folders
+                            : organization.folders.filter((folder) => organization.managedFolderIds.includes(folder.id)),
+                        ).map((folder) => (
+                          <option key={folder.id} value={folder.id}>
+                            {"— ".repeat(folder.depth + 1)}
+                            {folder.name}
+                          </option>
+                        ))}
+                      </select>
+                    </div>
+                  )}
+
                   {organization.isCurrentUserOwner && (
                     <div>
                       <div className="text-xs font-medium uppercase text-zinc-400">Role access</div>
                       <div className="mt-2 flex flex-wrap gap-3">
                         {organization.roles.map((role) => (
                           <label key={role.id} className="flex items-center gap-2 text-sm">
-                            <input
-                              type="checkbox"
+                            <Checkbox
                               checked={file.roleIdsWithAccess.includes(role.id)}
                               onChange={(event) => handleToggleRole(role.id, file.fileId, event.target.checked)}
-                              className="h-4 w-4 rounded border-zinc-300 text-indigo-600"
                             />
                             {role.name}
                           </label>

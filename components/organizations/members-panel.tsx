@@ -17,7 +17,9 @@ export function MembersPanel({ organization }: { organization: OrganizationDetai
   const [pendingInviteId, setPendingInviteId] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
 
-  const canManage = organization.isCurrentUserOwner || organization.currentUserRole?.canManageMembers === true;
+  const canManageAnyRole = organization.canManageAllFolders || organization.managedFolderIds.length > 0;
+  const manageableRoles = organization.roles.filter((role) => role.canCurrentUserManage);
+  const roleById = new Map(organization.roles.map((role) => [role.id, role]));
 
   async function handleCancelInvite(inviteId: string) {
     setPendingInviteId(inviteId);
@@ -72,7 +74,7 @@ export function MembersPanel({ organization }: { organization: OrganizationDetai
           <h2 className="text-lg font-semibold">Members</h2>
           <p className="mt-1 text-sm text-zinc-500">Who belongs to this organization and what role they hold.</p>
         </div>
-        {canManage && (
+        {canManageAnyRole && (
           <button
             onClick={() => setInviting(true)}
             className="flex items-center gap-2 rounded-lg bg-indigo-600 px-3 py-1.5 text-sm font-medium text-white hover:bg-indigo-700"
@@ -103,13 +105,13 @@ export function MembersPanel({ organization }: { organization: OrganizationDetai
               <div className="text-xs text-zinc-500">{member.email}</div>
             </div>
             <div className="flex items-center gap-3">
-              {canManage ? (
+              {member.canCurrentUserManage ? (
                 <select
                   value={member.roleId}
                   onChange={(event) => handleRoleChange(member.id, event.target.value)}
                   className="rounded-lg border border-zinc-200 bg-transparent px-2 py-1 text-sm dark:border-zinc-700"
                 >
-                  {organization.roles.map((role) => (
+                  {manageableRoles.map((role) => (
                     <option key={role.id} value={role.id}>
                       {role.name}
                     </option>
@@ -118,7 +120,7 @@ export function MembersPanel({ organization }: { organization: OrganizationDetai
               ) : (
                 <span className="text-zinc-500">{member.roleName}</span>
               )}
-              {canManage && (
+              {member.canCurrentUserManage && (
                 <button
                   onClick={() => setRemovingId(member.id)}
                   className="rounded p-1.5 text-zinc-400 hover:bg-zinc-100 dark:hover:bg-zinc-800"
@@ -131,37 +133,40 @@ export function MembersPanel({ organization }: { organization: OrganizationDetai
         ))}
       </div>
 
-      {canManage && organization.pendingInvites.length > 0 && (
+      {organization.pendingInvites.filter((invite) => roleById.get(invite.roleId)?.canCurrentUserManage).length >
+        0 && (
         <div className="mt-6">
           <div className="text-xs font-medium uppercase text-zinc-400">Pending invites</div>
           <div className="mt-2 flex flex-col gap-2">
-            {organization.pendingInvites.map((invite) => (
-              <div
-                key={invite.id}
-                className={`flex items-center justify-between rounded-lg border border-dashed border-zinc-200 px-4 py-3 text-sm transition-opacity dark:border-zinc-700 ${
-                  pendingInviteId === invite.id ? "pointer-events-none opacity-40" : ""
-                }`}
-              >
-                <div>
-                  <div className="font-medium">{invite.fullName}</div>
-                  <div className="text-xs text-zinc-500">
-                    {invite.email} &middot; invited as {invite.roleName}
-                  </div>
-                </div>
-                <button
-                  onClick={() => handleCancelInvite(invite.id)}
-                  className="rounded p-1.5 text-zinc-400 hover:bg-zinc-100 dark:hover:bg-zinc-800"
+            {organization.pendingInvites
+              .filter((invite) => roleById.get(invite.roleId)?.canCurrentUserManage)
+              .map((invite) => (
+                <div
+                  key={invite.id}
+                  className={`flex items-center justify-between rounded-lg border border-dashed border-zinc-200 px-4 py-3 text-sm transition-opacity dark:border-zinc-700 ${
+                    pendingInviteId === invite.id ? "pointer-events-none opacity-40" : ""
+                  }`}
                 >
-                  <X className="h-3.5 w-3.5" />
-                </button>
-              </div>
-            ))}
+                  <div>
+                    <div className="font-medium">{invite.fullName}</div>
+                    <div className="text-xs text-zinc-500">
+                      {invite.email} &middot; invited as {invite.roleName}
+                    </div>
+                  </div>
+                  <button
+                    onClick={() => handleCancelInvite(invite.id)}
+                    className="rounded p-1.5 text-zinc-400 hover:bg-zinc-100 dark:hover:bg-zinc-800"
+                  >
+                    <X className="h-3.5 w-3.5" />
+                  </button>
+                </div>
+              ))}
           </div>
         </div>
       )}
 
       {inviting && (
-        <InviteMemberDialog orgId={organization.id} roles={organization.roles} onClose={() => setInviting(false)} />
+        <InviteMemberDialog orgId={organization.id} roles={manageableRoles} onClose={() => setInviting(false)} />
       )}
 
       {removingId && (

@@ -2,7 +2,8 @@
 
 import { useEffect, useRef, useState, useTransition } from "react";
 import { useRouter } from "next/navigation";
-import { Download, Loader2, MoreVertical, RefreshCw, Share2, Trash2 } from "lucide-react";
+import Link from "next/link";
+import { Download, Loader2, MoreVertical, RefreshCw, Share2, ShieldCheck, Trash2 } from "lucide-react";
 import { DownloadProgressModal, type DownloadStage } from "./download-progress-modal";
 import { ConfirmDialog } from "./confirm-dialog";
 import { ShareFileDialog } from "./share-file-dialog";
@@ -15,10 +16,16 @@ function delay(ms: number) {
 export function RowActions({
   documentId,
   fileName,
+  hideShare,
+  manageHref,
+  hideDelete,
   onDeletingChange,
 }: {
   documentId: string;
   fileName: string;
+  hideShare?: boolean;
+  manageHref?: string;
+  hideDelete?: boolean;
   onDeletingChange?: (deleting: boolean) => void;
 }) {
   const router = useRouter();
@@ -122,26 +129,37 @@ export function RowActions({
             <RefreshCw className="h-3.5 w-3.5" />
             Update
           </button>
-          <button
-            onClick={() => {
-              setOpen(false);
-              setSharing(true);
-            }}
-            className={itemClassName}
-          >
-            <Share2 className="h-3.5 w-3.5" />
-            Share
-          </button>
-          <button
-            onClick={() => {
-              setOpen(false);
-              setConfirmingDelete(true);
-            }}
-            className={itemClassName}
-          >
-            <Trash2 className="h-3.5 w-3.5" />
-            Delete
-          </button>
+          {manageHref ? (
+            <Link href={manageHref} onClick={() => setOpen(false)} className={itemClassName}>
+              <ShieldCheck className="h-3.5 w-3.5" />
+              Manage access
+            </Link>
+          ) : (
+            !hideShare && (
+              <button
+                onClick={() => {
+                  setOpen(false);
+                  setSharing(true);
+                }}
+                className={itemClassName}
+              >
+                <Share2 className="h-3.5 w-3.5" />
+                Share
+              </button>
+            )
+          )}
+          {!hideDelete && (
+            <button
+              onClick={() => {
+                setOpen(false);
+                setConfirmingDelete(true);
+              }}
+              className={itemClassName}
+            >
+              <Trash2 className="h-3.5 w-3.5" />
+              Delete
+            </button>
+          )}
         </div>
       )}
 

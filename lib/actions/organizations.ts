@@ -3,7 +3,7 @@
 import { revalidatePath } from "next/cache";
 import { createSupabaseServerClient } from "@/lib/supabase/server";
 import { getCurrentUser } from "@/lib/auth/current-user";
-import { getUserRoleInOrg } from "@/lib/data/organizations";
+import { canManageRoleTarget, getManagedFolderIds, getUserRoleInOrg } from "@/lib/data/organizations";
 import { canUserAccessFile } from "@/lib/data/file-access";
 
 export type ActionResult = { success: true } | { success: false; error: string };
@@ -21,14 +21,46 @@ function revalidateDashboard() {
   revalidatePath("/dashboard", "layout");
 }
 
-async function canManageMembers(orgId: string, userId: string): Promise<boolean> {
-  const access = await getUserRoleInOrg(orgId, userId);
-  return access === "owner" || (access !== null && access.canManageMembers);
+function parseFolderGrants(
+  formData: FormData,
+  managed: "all" | string[],
+): { folderIds: string[]; manageFolderIds: string[] } | { error: string } {
+  const submittedFolderIds = formData.getAll("folderIds").map(String);
+  const submittedManageFolderIds = formData.getAll("manageFolderIds").map(String);
+  const folderIds = Array.from(new Set([...submittedFolderIds, ...submittedManageFolderIds]));
+  const manageFolderIds = Array.from(new Set(submittedManageFolderIds));
+
+  if (managed !== "all") {
+    if (folderIds.length === 0) return { error: "Select at least one folder for this role." };
+    if (!folderIds.every((id) => managed.includes(id))) {
+      return { error: "You can only grant roles access to folders you manage." };
+    }
+  }
+
+  return { folderIds, manageFolderIds };
 }
 
 async function canGrantExceptions(orgId: string, userId: string): Promise<boolean> {
   const access = await getUserRoleInOrg(orgId, userId);
   return access === "owner" || (access !== null && access.canGrantFileAccess);
+}
+
+async function canGrantExceptionForFile(orgId: string, userId: string, fileId: string): Promise<boolean> {
+  if (await canGrantExceptions(orgId, userId)) return true;
+
+  const managed = await getManagedFolderIds(orgId, userId);
+  if (managed === "all") return true;
+  if (managed.length === 0) return false;
+
+  const supabase = createSupabaseServerClient();
+  const { data: sharedFile } = await supabase
+    .from("organization_shared_files")
+    .select("folder_id")
+    .eq("org_id", orgId)
+    .eq("file_id", fileId)
+    .maybeSingle();
+
+  return sharedFile?.folder_id !== null && sharedFile?.folder_id !== undefined && managed.includes(sharedFile.folder_id);
 }
 
 export async function createOrganization(formData: FormData): Promise<CreateOrgResult> {
@@ -66,30 +98,121 @@ export async function deleteOrganization(orgId: string): Promise<ActionResult> {
   return { success: true };
 }
 
+export async function createFolder(orgId: string, formData: FormData): Promise<ActionResult> {
+  const user = await getCurrentUser();
+  if (!user) return { success: false, error: SIGN_IN_ERROR };
+
+  const access = await getUserRoleInOrg(orgId, user.id);
+  if (!access) return { success: false, error: NOT_ALLOWED_ERROR };
+
+  const name = String(formData.get("name") ?? "").trim();
+  if (!name) return { success: false, error: "Folder name is required." };
+
+  const rawParentId = String(formData.get("parentFolderId") ?? "").trim();
+  const parentFolderId = rawParentId.length > 0 ? rawParentId : null;
+
+  const isOwner = access === "owner";
+  if (!isOwner) {
+    if (!parentFolderId) return { success: false, error: NOT_ALLOWED_ERROR };
+    const managed = await getManagedFolderIds(orgId, user.id);
+    if (managed !== "all" && !managed.includes(parentFolderId)) {
+      return { success: false, error: "You can only create folders inside folders you manage." };
+    }
+  }
+
+  const supabase = createSupabaseServerClient();
+
+  if (parentFolderId) {
+    const { data: parent } = await supabase
+      .from("organization_folders")
+      .select("id")
+      .eq("id", parentFolderId)
+      .eq("org_id", orgId)
+      .maybeSingle();
+    if (!parent) return { success: false, error: "That parent folder doesn't belong to this organization." };
+  }
+
+  const { error } = await supabase
+    .from("organization_folders")
+    .insert({ org_id: orgId, name, parent_folder_id: parentFolderId });
+
+  if (error) {
+    if (isUniqueViolation(error)) return { success: false, error: "A folder with that name already exists here." };
+    return { success: false, error: "Could not create folder." };
+  }
+
+  revalidateDashboard();
+  return { success: true };
+}
+
+export async function deleteFolder(folderId: string): Promise<ActionResult> {
+  const user = await getCurrentUser();
+  if (!user) return { success: false, error: SIGN_IN_ERROR };
+
+  const supabase = createSupabaseServerClient();
+  const { data: folder } = await supabase
+    .from("organization_folders")
+    .select("org_id")
+    .eq("id", folderId)
+    .maybeSingle();
+  if (!folder) return { success: false, error: NOT_FOUND_ERROR };
+
+  const managed = await getManagedFolderIds(folder.org_id, user.id);
+  if (managed !== "all" && !managed.includes(folderId)) {
+    return { success: false, error: NOT_ALLOWED_ERROR };
+  }
+
+  const { error } = await supabase.from("organization_folders").delete().eq("id", folderId);
+  if (error) return { success: false, error: "Could not delete folder." };
+
+  revalidateDashboard();
+  return { success: true };
+}
+
 export async function createRole(orgId: string, formData: FormData): Promise<ActionResult> {
   const user = await getCurrentUser();
   if (!user) return { success: false, error: SIGN_IN_ERROR };
 
   const access = await getUserRoleInOrg(orgId, user.id);
-  if (access !== "owner") return { success: false, error: NOT_ALLOWED_ERROR };
+  if (!access) return { success: false, error: NOT_ALLOWED_ERROR };
+
+  const managed = await getManagedFolderIds(orgId, user.id);
+  if (managed !== "all" && managed.length === 0) return { success: false, error: NOT_ALLOWED_ERROR };
 
   const name = String(formData.get("name") ?? "").trim();
   if (!name) return { success: false, error: "Role name is required." };
 
-  const canManage = formData.get("canManageMembers") === "on";
-  const canGrant = formData.get("canGrantFileAccess") === "on";
+  const isOwner = access === "owner";
+  const canManage = isOwner && formData.get("canManageMembers") === "on";
+  const canGrant = isOwner && formData.get("canGrantFileAccess") === "on";
+
+  const grants = parseFolderGrants(formData, managed);
+  if ("error" in grants) return { success: false, error: grants.error };
 
   const supabase = createSupabaseServerClient();
-  const { error } = await supabase.from("organization_roles").insert({
-    org_id: orgId,
-    name,
-    can_manage_members: canManage,
-    can_grant_file_access: canGrant,
-  });
+  const { data: insertedRole, error } = await supabase
+    .from("organization_roles")
+    .insert({ org_id: orgId, name, can_manage_members: canManage, can_grant_file_access: canGrant })
+    .select("id")
+    .single();
 
-  if (error) {
+  if (error || !insertedRole) {
     if (isUniqueViolation(error)) return { success: false, error: "A role with that name already exists." };
     return { success: false, error: "Could not create role." };
+  }
+
+  if (grants.folderIds.length > 0) {
+    const { error: folderError } = await supabase.from("organization_role_folders").insert(
+      grants.folderIds.map((folderId) => ({
+        role_id: insertedRole.id,
+        folder_id: folderId,
+        can_manage: grants.manageFolderIds.includes(folderId),
+      })),
+    );
+    if (folderError) {
+      await supabase.from("organization_roles").delete().eq("id", insertedRole.id);
+      return { success: false, error: "Could not assign folders to role." };
+    }
   }
 
   revalidateDashboard();
@@ -108,14 +231,21 @@ export async function updateRole(roleId: string, formData: FormData): Promise<Ac
     .maybeSingle();
   if (!role) return { success: false, error: NOT_FOUND_ERROR };
 
+  const canEdit = await canManageRoleTarget(role.org_id, user.id, roleId);
+  if (!canEdit) return { success: false, error: NOT_ALLOWED_ERROR };
+
   const access = await getUserRoleInOrg(role.org_id, user.id);
-  if (access !== "owner") return { success: false, error: NOT_ALLOWED_ERROR };
+  const isOwner = access === "owner";
+  const managed = await getManagedFolderIds(role.org_id, user.id);
 
   const name = String(formData.get("name") ?? "").trim();
   if (!name) return { success: false, error: "Role name is required." };
 
-  const canManage = formData.get("canManageMembers") === "on";
-  const canGrant = formData.get("canGrantFileAccess") === "on";
+  const canManage = isOwner && formData.get("canManageMembers") === "on";
+  const canGrant = isOwner && formData.get("canGrantFileAccess") === "on";
+
+  const grants = parseFolderGrants(formData, managed);
+  if ("error" in grants) return { success: false, error: grants.error };
 
   const { error } = await supabase
     .from("organization_roles")
@@ -125,6 +255,17 @@ export async function updateRole(roleId: string, formData: FormData): Promise<Ac
   if (error) {
     if (isUniqueViolation(error)) return { success: false, error: "A role with that name already exists." };
     return { success: false, error: "Could not update role." };
+  }
+
+  await supabase.from("organization_role_folders").delete().eq("role_id", roleId);
+  if (grants.folderIds.length > 0) {
+    await supabase.from("organization_role_folders").insert(
+      grants.folderIds.map((folderId) => ({
+        role_id: roleId,
+        folder_id: folderId,
+        can_manage: grants.manageFolderIds.includes(folderId),
+      })),
+    );
   }
 
   revalidateDashboard();
@@ -143,8 +284,8 @@ export async function deleteRole(roleId: string): Promise<ActionResult> {
     .maybeSingle();
   if (!role) return { success: false, error: NOT_FOUND_ERROR };
 
-  const access = await getUserRoleInOrg(role.org_id, user.id);
-  if (access !== "owner") return { success: false, error: NOT_ALLOWED_ERROR };
+  const canManage = await canManageRoleTarget(role.org_id, user.id, roleId);
+  if (!canManage) return { success: false, error: NOT_ALLOWED_ERROR };
 
   const { count } = await supabase
     .from("organization_members")
@@ -166,8 +307,6 @@ export async function inviteMember(orgId: string, formData: FormData): Promise<A
   const user = await getCurrentUser();
   if (!user) return { success: false, error: SIGN_IN_ERROR };
 
-  if (!(await canManageMembers(orgId, user.id))) return { success: false, error: NOT_ALLOWED_ERROR };
-
   const email = String(formData.get("email") ?? "").trim().toLowerCase();
   const roleId = String(formData.get("roleId") ?? "");
   if (!email || !roleId) return { success: false, error: "Email and role are required." };
@@ -181,6 +320,8 @@ export async function inviteMember(orgId: string, formData: FormData): Promise<A
     .eq("org_id", orgId)
     .maybeSingle();
   if (!role) return { success: false, error: "That role doesn't belong to this organization." };
+
+  if (!(await canManageRoleTarget(orgId, user.id, roleId))) return { success: false, error: NOT_ALLOWED_ERROR };
 
   const { data: targetUser } = await supabase.from("users").select("id").eq("email", email).maybeSingle();
   if (!targetUser) return { success: false, error: "No SecureShare account found for that email." };
@@ -210,9 +351,19 @@ export async function cancelInvite(orgId: string, inviteId: string): Promise<Act
   const user = await getCurrentUser();
   if (!user) return { success: false, error: SIGN_IN_ERROR };
 
-  if (!(await canManageMembers(orgId, user.id))) return { success: false, error: NOT_ALLOWED_ERROR };
-
   const supabase = createSupabaseServerClient();
+  const { data: invite } = await supabase
+    .from("organization_invites")
+    .select("role_id")
+    .eq("id", inviteId)
+    .eq("org_id", orgId)
+    .maybeSingle();
+  if (!invite) return { success: false, error: NOT_FOUND_ERROR };
+
+  if (!(await canManageRoleTarget(orgId, user.id, invite.role_id))) {
+    return { success: false, error: NOT_ALLOWED_ERROR };
+  }
+
   const { error } = await supabase.from("organization_invites").delete().eq("id", inviteId).eq("org_id", orgId);
   if (error) return { success: false, error: "Could not cancel invite." };
 
@@ -297,9 +448,19 @@ export async function removeMember(orgId: string, memberId: string): Promise<Act
   const user = await getCurrentUser();
   if (!user) return { success: false, error: SIGN_IN_ERROR };
 
-  if (!(await canManageMembers(orgId, user.id))) return { success: false, error: NOT_ALLOWED_ERROR };
-
   const supabase = createSupabaseServerClient();
+  const { data: member } = await supabase
+    .from("organization_members")
+    .select("role_id")
+    .eq("id", memberId)
+    .eq("org_id", orgId)
+    .maybeSingle();
+  if (!member) return { success: false, error: NOT_FOUND_ERROR };
+
+  if (!(await canManageRoleTarget(orgId, user.id, member.role_id))) {
+    return { success: false, error: NOT_ALLOWED_ERROR };
+  }
+
   const { error } = await supabase
     .from("organization_members")
     .delete()
@@ -320,9 +481,15 @@ export async function changeMemberRole(
   const user = await getCurrentUser();
   if (!user) return { success: false, error: SIGN_IN_ERROR };
 
-  if (!(await canManageMembers(orgId, user.id))) return { success: false, error: NOT_ALLOWED_ERROR };
-
   const supabase = createSupabaseServerClient();
+
+  const { data: member } = await supabase
+    .from("organization_members")
+    .select("role_id")
+    .eq("id", memberId)
+    .eq("org_id", orgId)
+    .maybeSingle();
+  if (!member) return { success: false, error: NOT_FOUND_ERROR };
 
   const { data: role } = await supabase
     .from("organization_roles")
@@ -331,6 +498,12 @@ export async function changeMemberRole(
     .eq("org_id", orgId)
     .maybeSingle();
   if (!role) return { success: false, error: "That role doesn't belong to this organization." };
+
+  const [canManageCurrent, canManageNew] = await Promise.all([
+    canManageRoleTarget(orgId, user.id, member.role_id),
+    canManageRoleTarget(orgId, user.id, newRoleId),
+  ]);
+  if (!canManageCurrent || !canManageNew) return { success: false, error: NOT_ALLOWED_ERROR };
 
   const { error } = await supabase
     .from("organization_members")
@@ -376,12 +549,23 @@ export async function unshareFileFromOrg(orgId: string, fileId: string): Promise
 
   const supabase = createSupabaseServerClient();
 
-  const { data: file } = await supabase.from("files").select("owner_id").eq("id", fileId).maybeSingle();
-  if (!file) return { success: false, error: NOT_FOUND_ERROR };
+  const { data: sharedFile } = await supabase
+    .from("organization_shared_files")
+    .select("folder_id")
+    .eq("org_id", orgId)
+    .eq("file_id", fileId)
+    .maybeSingle();
+  if (!sharedFile) return { success: false, error: NOT_FOUND_ERROR };
 
-  const access = await getUserRoleInOrg(orgId, user.id);
-  const isFileOwner = file.owner_id === user.id;
-  if (!isFileOwner && access !== "owner") return { success: false, error: NOT_ALLOWED_ERROR };
+  const managed = await getManagedFolderIds(orgId, user.id);
+  const canManageThisFile =
+    managed === "all" || (sharedFile.folder_id !== null && managed.includes(sharedFile.folder_id));
+  if (!canManageThisFile) {
+    return {
+      success: false,
+      error: "Only someone who manages this folder can remove this file from the organization.",
+    };
+  }
 
   const { data: roles } = await supabase.from("organization_roles").select("id").eq("org_id", orgId);
   const roleIds = (roles ?? []).map((r) => r.id);
@@ -397,6 +581,55 @@ export async function unshareFileFromOrg(orgId: string, fileId: string): Promise
     .eq("file_id", fileId);
 
   if (error) return { success: false, error: "Could not unshare file." };
+
+  revalidateDashboard();
+  return { success: true };
+}
+
+export async function setFileFolder(
+  orgId: string,
+  fileId: string,
+  folderId: string | null,
+): Promise<ActionResult> {
+  const user = await getCurrentUser();
+  if (!user) return { success: false, error: SIGN_IN_ERROR };
+
+  const supabase = createSupabaseServerClient();
+  const { data: sharedFile } = await supabase
+    .from("organization_shared_files")
+    .select("folder_id")
+    .eq("org_id", orgId)
+    .eq("file_id", fileId)
+    .maybeSingle();
+  if (!sharedFile) return { success: false, error: NOT_FOUND_ERROR };
+
+  const managed = await getManagedFolderIds(orgId, user.id);
+  if (managed !== "all") {
+    if (sharedFile.folder_id && !managed.includes(sharedFile.folder_id)) {
+      return { success: false, error: NOT_ALLOWED_ERROR };
+    }
+    if (folderId && !managed.includes(folderId)) {
+      return { success: false, error: NOT_ALLOWED_ERROR };
+    }
+  }
+
+  if (folderId) {
+    const { data: folder } = await supabase
+      .from("organization_folders")
+      .select("id")
+      .eq("id", folderId)
+      .eq("org_id", orgId)
+      .maybeSingle();
+    if (!folder) return { success: false, error: "That folder doesn't belong to this organization." };
+  }
+
+  const { error } = await supabase
+    .from("organization_shared_files")
+    .update({ folder_id: folderId })
+    .eq("org_id", orgId)
+    .eq("file_id", fileId);
+
+  if (error) return { success: false, error: "Could not move file." };
 
   revalidateDashboard();
   return { success: true };
@@ -454,7 +687,9 @@ export async function grantFileException(
   const user = await getCurrentUser();
   if (!user) return { success: false, error: SIGN_IN_ERROR };
 
-  if (!(await canGrantExceptions(orgId, user.id))) return { success: false, error: NOT_ALLOWED_ERROR };
+  if (!(await canGrantExceptionForFile(orgId, user.id, fileId))) {
+    return { success: false, error: NOT_ALLOWED_ERROR };
+  }
   if (!(await canUserAccessFile(user.id, fileId))) {
     return { success: false, error: "You can't grant access to a file you can't access yourself." };
   }
@@ -490,7 +725,9 @@ export async function revokeFileException(
   const user = await getCurrentUser();
   if (!user) return { success: false, error: SIGN_IN_ERROR };
 
-  if (!(await canGrantExceptions(orgId, user.id))) return { success: false, error: NOT_ALLOWED_ERROR };
+  if (!(await canGrantExceptionForFile(orgId, user.id, fileId))) {
+    return { success: false, error: NOT_ALLOWED_ERROR };
+  }
 
   const supabase = createSupabaseServerClient();
 

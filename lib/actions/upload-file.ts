@@ -5,6 +5,7 @@ import { revalidatePath } from "next/cache";
 import { redirect } from "next/navigation";
 import { createSupabaseServerClient } from "@/lib/supabase/server";
 import { getCurrentUser } from "@/lib/auth/current-user";
+import { canAccessFolder, getUserRoleInOrg } from "@/lib/data/organizations";
 
 const BUCKET = "secure-files";
 
@@ -16,6 +17,18 @@ export async function uploadFile(formData: FormData) {
 
   const user = await getCurrentUser();
   if (!user) redirect("/");
+
+  const orgId = String(formData.get("orgId") ?? "").trim() || null;
+  const rawFolderId = String(formData.get("folderId") ?? "").trim();
+  const folderId = rawFolderId.length > 0 ? rawFolderId : null;
+
+  if (orgId) {
+    const access = await getUserRoleInOrg(orgId, user.id);
+    if (!access) throw new Error("You don't belong to that organization.");
+    if (!(await canAccessFolder(orgId, user.id, folderId))) {
+      throw new Error("You don't have access to that folder.");
+    }
+  }
 
   const supabase = createSupabaseServerClient();
 
@@ -57,6 +70,13 @@ export async function uploadFile(formData: FormData) {
     file_id: fileRow.id,
     detail: { original_name: file.name, size_bytes: file.size },
   });
+
+  if (orgId) {
+    await supabase
+      .from("organization_shared_files")
+      .insert({ org_id: orgId, file_id: fileRow.id, shared_by: user.id, folder_id: folderId });
+    revalidatePath(`/dashboard/organizations/${orgId}`, "layout");
+  }
 
   revalidatePath("/dashboard");
   revalidatePath("/dashboard/my-files");

@@ -1,4 +1,5 @@
 import { createSupabaseServerClient } from "@/lib/supabase/server";
+import { buildDescendantClosure, expandFolderIds } from "@/lib/data/folder-tree";
 
 export async function getOrgAccessibleFileIds(userId: string): Promise<string[]> {
   const supabase = createSupabaseServerClient();
@@ -14,9 +15,11 @@ export async function getOrgAccessibleFileIds(userId: string): Promise<string[]>
     const roleIds = memberships.map((m) => m.role_id);
     const orgIds = memberships.map((m) => m.org_id);
 
-    const [{ data: roleFiles }, { data: sharedFiles }] = await Promise.all([
+    const [{ data: roleFiles }, { data: sharedFiles }, { data: roleFolders }, { data: allFolders }] = await Promise.all([
       supabase.from("organization_role_files").select("role_id, file_id").in("role_id", roleIds),
-      supabase.from("organization_shared_files").select("org_id, file_id").in("org_id", orgIds),
+      supabase.from("organization_shared_files").select("org_id, file_id, folder_id").in("org_id", orgIds),
+      supabase.from("organization_role_folders").select("role_id, folder_id").in("role_id", roleIds),
+      supabase.from("organization_folders").select("id, parent_folder_id").in("org_id", orgIds),
     ]);
 
     const sharedByOrgFile = new Set((sharedFiles ?? []).map((s) => `${s.org_id}:${s.file_id}`));
@@ -26,6 +29,19 @@ export async function getOrgAccessibleFileIds(userId: string): Promise<string[]>
       const orgId = roleToOrg.get(roleFile.role_id);
       if (orgId && sharedByOrgFile.has(`${orgId}:${roleFile.file_id}`)) {
         fileIds.add(roleFile.file_id);
+      }
+    }
+
+    const closure = buildDescendantClosure(
+      (allFolders ?? []).map((f) => ({ id: f.id, parentFolderId: f.parent_folder_id })),
+    );
+    const grantedFolderIds = expandFolderIds(
+      (roleFolders ?? []).map((rf) => rf.folder_id),
+      closure,
+    );
+    for (const sharedFile of sharedFiles ?? []) {
+      if (sharedFile.folder_id && grantedFolderIds.has(sharedFile.folder_id)) {
+        fileIds.add(sharedFile.file_id);
       }
     }
   }

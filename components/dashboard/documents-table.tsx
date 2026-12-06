@@ -8,7 +8,15 @@ import { RowActions } from "./row-actions";
 import { DocumentRowSkeleton } from "./documents-skeleton";
 import { useUploadProgress } from "./upload-progress-context";
 
-export function DocumentsTable({ documents }: { documents: DashboardDocument[] }) {
+export function DocumentsTable({
+  documents,
+  hideShare,
+  manageHref,
+}: {
+  documents: DashboardDocument[];
+  hideShare?: boolean;
+  manageHref?: string;
+}) {
   const { pendingFileName } = useUploadProgress();
   const [deletingIds, setDeletingIds] = useState<Set<string>>(new Set());
 
@@ -62,6 +70,9 @@ export function DocumentsTable({ documents }: { documents: DashboardDocument[] }
               <RowActions
                 documentId={doc.id}
                 fileName={doc.name}
+                hideShare={hideShare}
+                manageHref={manageHref}
+                hideDelete={!doc.canDelete}
                 onDeletingChange={(deleting) => setRowDeleting(doc.id, deleting)}
               />
             </td>

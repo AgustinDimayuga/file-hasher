@@ -2,10 +2,12 @@
 
 import { useState } from "react";
 import { useRouter } from "next/navigation";
-import { LogOut, Trash2 } from "lucide-react";
+import Link from "next/link";
+import { FolderOpen, LogOut, Trash2 } from "lucide-react";
 import type { OrganizationDetail } from "@/lib/data/organizations";
 import { deleteOrganization, leaveOrganization } from "@/lib/actions/organizations";
 import { ConfirmDialog } from "@/components/dashboard/confirm-dialog";
+import { FoldersPanel } from "./folders-panel";
 import { RolesPanel } from "./roles-panel";
 import { MembersPanel } from "./members-panel";
 import { SharedFilesPanel } from "./shared-files-panel";
@@ -54,23 +56,32 @@ export function OrganizationDetailView({ organization }: { organization: Organiz
     <div className={busy ? "pointer-events-none opacity-40 transition-opacity" : ""}>
       <div className="flex items-center justify-between">
         <h1 className="text-2xl font-semibold">{organization.name}</h1>
-        {organization.isCurrentUserOwner ? (
-          <button
-            onClick={() => setConfirmingDelete(true)}
-            className="flex items-center gap-2 rounded-lg border border-red-200 px-3 py-1.5 text-sm text-red-600 hover:bg-red-50 dark:border-red-900 dark:text-red-400 dark:hover:bg-red-950"
-          >
-            <Trash2 className="h-3.5 w-3.5" />
-            Delete organization
-          </button>
-        ) : (
-          <button
-            onClick={() => setConfirmingLeave(true)}
+        <div className="flex items-center gap-2">
+          <Link
+            href={`/dashboard/organizations/${organization.id}`}
             className="flex items-center gap-2 rounded-lg border border-zinc-200 px-3 py-1.5 text-sm text-zinc-600 hover:bg-zinc-100 dark:border-zinc-800 dark:text-zinc-300 dark:hover:bg-zinc-800"
           >
-            <LogOut className="h-3.5 w-3.5" />
-            Leave organization
-          </button>
-        )}
+            <FolderOpen className="h-3.5 w-3.5" />
+            Browse
+          </Link>
+          {organization.isCurrentUserOwner ? (
+            <button
+              onClick={() => setConfirmingDelete(true)}
+              className="flex items-center gap-2 rounded-lg border border-red-200 px-3 py-1.5 text-sm text-red-600 hover:bg-red-50 dark:border-red-900 dark:text-red-400 dark:hover:bg-red-950"
+            >
+              <Trash2 className="h-3.5 w-3.5" />
+              Delete organization
+            </button>
+          ) : (
+            <button
+              onClick={() => setConfirmingLeave(true)}
+              className="flex items-center gap-2 rounded-lg border border-zinc-200 px-3 py-1.5 text-sm text-zinc-600 hover:bg-zinc-100 dark:border-zinc-800 dark:text-zinc-300 dark:hover:bg-zinc-800"
+            >
+              <LogOut className="h-3.5 w-3.5" />
+              Leave organization
+            </button>
+          )}
+        </div>
       </div>
 
       {error && (
@@ -79,9 +90,28 @@ export function OrganizationDetailView({ organization }: { organization: Organiz
         </div>
       )}
 
-      <RolesPanel organization={organization} />
-      <MembersPanel organization={organization} />
-      <SharedFilesPanel organization={organization} />
+      {organization.canManageAllFolders ? (
+        <>
+          <FoldersPanel organization={organization} />
+          <RolesPanel organization={organization} />
+          <MembersPanel organization={organization} />
+          <SharedFilesPanel organization={organization} />
+        </>
+      ) : (
+        <div className="mt-10 rounded-lg border border-dashed border-zinc-200 px-4 py-6 text-sm text-zinc-500 dark:border-zinc-800">
+          {organization.managedFolderIds.length > 0 ? (
+            <>
+              You manage one or more folders in this organization. Open a folder you manage from{" "}
+              <Link href={`/dashboard/organizations/${organization.id}`} className="font-medium text-indigo-600 hover:underline">
+                Browse
+              </Link>{" "}
+              and use its &quot;Manage this folder&quot; button to handle roles, members, and file access there.
+            </>
+          ) : (
+            "Only the organization's owner and designated admins can see roles, members, and folder settings here."
+          )}
+        </div>
+      )}
 
       {confirmingDelete && (
         <ConfirmDialog

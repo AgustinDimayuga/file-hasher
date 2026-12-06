@@ -3,15 +3,17 @@
 import { useState, useTransition } from "react";
 import { useRouter } from "next/navigation";
 import { Pencil, Plus, Trash2 } from "lucide-react";
-import type { OrganizationDetail, OrganizationRole } from "@/lib/data/organizations";
+import type { OrganizationDetail } from "@/lib/data/organizations";
 import { deleteRole } from "@/lib/actions/organizations";
 import { ConfirmDialog } from "@/components/dashboard/confirm-dialog";
 import { RoleFormDialog } from "./role-form-dialog";
 
+type Role = OrganizationDetail["roles"][number];
+
 export function RolesPanel({ organization }: { organization: OrganizationDetail }) {
   const router = useRouter();
   const [, startTransition] = useTransition();
-  const [editingRole, setEditingRole] = useState<OrganizationRole | "new" | null>(null);
+  const [editingRole, setEditingRole] = useState<Role | "new" | null>(null);
   const [deletingRoleId, setDeletingRoleId] = useState<string | null>(null);
   const [pendingDeleteId, setPendingDeleteId] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
@@ -39,7 +41,7 @@ export function RolesPanel({ organization }: { organization: OrganizationDetail 
           <h2 className="text-lg font-semibold">Roles</h2>
           <p className="mt-1 text-sm text-zinc-500">What each role can do and which files it can access.</p>
         </div>
-        {organization.isCurrentUserOwner && (
+        {(organization.canManageAllFolders || organization.managedFolderIds.length > 0) && (
           <button
             onClick={() => setEditingRole("new")}
             className="flex items-center gap-2 rounded-lg bg-indigo-600 px-3 py-1.5 text-sm font-medium text-white hover:bg-indigo-700"
@@ -87,9 +89,18 @@ export function RolesPanel({ organization }: { organization: OrganizationDetail 
                     <span>Grants file access</span>
                   </>
                 )}
+                {role.folderGrants.map((grant) => (
+                  <span
+                    key={grant.folderId}
+                    className="rounded-full bg-zinc-100 px-2 py-0.5 text-zinc-600 dark:bg-zinc-800 dark:text-zinc-300"
+                  >
+                    {grant.folderName}
+                    {grant.canManage ? " (manages)" : ""}
+                  </span>
+                ))}
               </div>
             </div>
-            {organization.isCurrentUserOwner && (
+            {role.canCurrentUserManage && (
               <div className="flex items-center gap-1">
                 <button
                   onClick={() => setEditingRole(role)}
@@ -112,6 +123,7 @@ export function RolesPanel({ organization }: { organization: OrganizationDetail 
       {editingRole && (
         <RoleFormDialog
           orgId={organization.id}
+          scope={organization}
           role={editingRole === "new" ? undefined : editingRole}
           onClose={() => setEditingRole(null)}
         />

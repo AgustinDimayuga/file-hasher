@@ -3,13 +3,14 @@
 import { revalidatePath } from "next/cache";
 import { createSupabaseServerClient } from "@/lib/supabase/server";
 import { getCurrentUser } from "@/lib/auth/current-user";
-import { getOrganizationsForUser } from "@/lib/data/organizations";
+import { getManagedFolderIds, getOrganizationsForUser } from "@/lib/data/organizations";
 
 export type ActionResult = { success: true } | { success: false; error: string };
 
 export type FileShareState = {
+  directSharingLocked: boolean;
   directShares: { userId: string; email: string; fullName: string }[];
-  orgs: { id: string; name: string; alreadyShared: boolean }[];
+  orgs: { id: string; name: string; alreadyShared: boolean; canManage: boolean }[];
 };
 
 export async function getFileShareState(fileId: string): Promise<FileShareState | null> {
@@ -34,14 +35,39 @@ export async function getFileShareState(fileId: string): Promise<FileShareState 
 
   const { data: sharedWithOrgs } =
     orgIds.length > 0
-      ? await supabase.from("organization_shared_files").select("org_id").eq("file_id", fileId).in("org_id", orgIds)
-      : { data: [] as { org_id: string }[] };
+      ? await supabase
+          .from("organization_shared_files")
+          .select("org_id, folder_id")
+          .eq("file_id", fileId)
+          .in("org_id", orgIds)
+      : { data: [] as { org_id: string; folder_id: string | null }[] };
 
-  const sharedOrgIdSet = new Set((sharedWithOrgs ?? []).map((s) => s.org_id));
+  const sharedByOrgId = new Map((sharedWithOrgs ?? []).map((s) => [s.org_id, s.folder_id]));
+
+  const { data: anySharedFile } = await supabase
+    .from("organization_shared_files")
+    .select("id")
+    .eq("file_id", fileId)
+    .limit(1)
+    .maybeSingle();
+
+  const orgsWithAccess = await Promise.all(
+    orgs.map(async (org) => {
+      const alreadyShared = sharedByOrgId.has(org.id);
+      let canManage = false;
+      if (alreadyShared) {
+        const managed = await getManagedFolderIds(org.id, user.id);
+        const folderId = sharedByOrgId.get(org.id) ?? null;
+        canManage = managed === "all" || (folderId !== null && managed.includes(folderId));
+      }
+      return { id: org.id, name: org.name, alreadyShared, canManage };
+    }),
+  );
 
   return {
+    directSharingLocked: !!anySharedFile,
     directShares: (users ?? []).map((u) => ({ userId: u.id, email: u.email, fullName: u.full_name })),
-    orgs: orgs.map((org) => ({ id: org.id, name: org.name, alreadyShared: sharedOrgIdSet.has(org.id) })),
+    orgs: orgsWithAccess,
   };
 }
 
@@ -58,6 +84,19 @@ export async function shareFileDirectly(fileId: string, email: string): Promise<
   const { data: file } = await supabase.from("files").select("owner_id").eq("id", fileId).maybeSingle();
   if (!file) return { success: false, error: "File not found." };
   if (file.owner_id !== user.id) return { success: false, error: "Only the file owner can share it." };
+
+  const { data: anySharedFile } = await supabase
+    .from("organization_shared_files")
+    .select("id")
+    .eq("file_id", fileId)
+    .limit(1)
+    .maybeSingle();
+  if (anySharedFile) {
+    return {
+      success: false,
+      error: "This file is shared with an organization and can no longer be shared directly.",
+    };
+  }
 
   const normalizedEmail = email.trim().toLowerCase();
   const { data: targetUser } = await supabase

@@ -1,41 +1,10 @@
 import { createSupabaseServerClient } from "@/lib/supabase/server";
 import { getOrgAccessibleFileIds } from "@/lib/data/file-access";
+import { getManagedFolderIds } from "@/lib/data/organizations";
 import type { DashboardDocument } from "@/components/dashboard/types";
-import { inferFileKind } from "./file-kind";
-import { formatDate, formatFileSize, formatRelativeTime, toInitials } from "./format";
+import { FILE_SELECT, toDisplayDocument, type FileRow } from "./file-display";
 
-type OwnerRow = {
-  id: string;
-  email: string;
-  full_name: string;
-};
-
-type FileRow = {
-  id: string;
-  original_name: string;
-  content_type: string | null;
-  size_bytes: number;
-  created_at: string;
-  updated_at: string;
-  owner: OwnerRow;
-};
-
-function toDisplayDocument(file: FileRow): DashboardDocument {
-  return {
-    id: file.id,
-    name: file.original_name,
-    kind: inferFileKind(file.content_type, file.original_name),
-    sizeLabel: formatFileSize(file.size_bytes),
-    uploadedAt: formatDate(file.created_at),
-    updatedAt: formatRelativeTime(file.updated_at),
-    owner: {
-      name: file.owner.full_name,
-      initials: toInitials(file.owner.full_name),
-    },
-  };
-}
-
-const FILE_SELECT = "id, original_name, content_type, size_bytes, created_at, updated_at, owner:users!owner_id(id, email, full_name)";
+export { FILE_SELECT, toDisplayDocument, type FileRow };
 
 async function getMyFileRows(userId: string): Promise<FileRow[]> {
   const supabase = createSupabaseServerClient();
@@ -83,19 +52,63 @@ function sortByCreatedAtDesc(rows: FileRow[]): FileRow[] {
   return [...rows].sort((a, b) => (a.created_at < b.created_at ? 1 : -1));
 }
 
+async function computeCanDeleteMap(fileIds: string[], userId: string): Promise<Map<string, boolean>> {
+  if (fileIds.length === 0) return new Map();
+
+  const supabase = createSupabaseServerClient();
+  const { data: shares } = await supabase
+    .from("organization_shared_files")
+    .select("file_id, org_id, folder_id")
+    .in("file_id", fileIds);
+
+  if (!shares || shares.length === 0) {
+    return new Map(fileIds.map((id) => [id, true]));
+  }
+
+  const sharesByFile = new Map<string, { org_id: string; folder_id: string | null }[]>();
+  for (const share of shares) {
+    const existing = sharesByFile.get(share.file_id) ?? [];
+    existing.push(share);
+    sharesByFile.set(share.file_id, existing);
+  }
+
+  const uniqueOrgIds = Array.from(new Set(shares.map((s) => s.org_id)));
+  const managedByOrg = new Map<string, "all" | string[]>();
+  await Promise.all(
+    uniqueOrgIds.map(async (orgId) => {
+      managedByOrg.set(orgId, await getManagedFolderIds(orgId, userId));
+    }),
+  );
+
+  const result = new Map<string, boolean>();
+  for (const fileId of fileIds) {
+    const fileShares = sharesByFile.get(fileId) ?? [];
+    const canDelete = fileShares.every((share) => {
+      const managed = managedByOrg.get(share.org_id) ?? [];
+      return managed === "all" || (share.folder_id !== null && managed.includes(share.folder_id));
+    });
+    result.set(fileId, canDelete);
+  }
+  return result;
+}
+
 export async function getMyFiles(userId: string): Promise<DashboardDocument[]> {
-  const rows = await getMyFileRows(userId);
-  return sortByCreatedAtDesc(rows).map(toDisplayDocument);
+  const rows = sortByCreatedAtDesc(await getMyFileRows(userId));
+  const canDeleteMap = await computeCanDeleteMap(rows.map((r) => r.id), userId);
+  return rows.map((row) => toDisplayDocument(row, canDeleteMap.get(row.id) ?? true));
 }
 
 export async function getSharedWithMe(userId: string): Promise<DashboardDocument[]> {
-  const rows = await getSharedFileRows(userId);
-  return sortByCreatedAtDesc(rows).map(toDisplayDocument);
+  const rows = sortByCreatedAtDesc(await getSharedFileRows(userId));
+  return rows.map((row) => toDisplayDocument(row, false));
 }
 
 export async function getVisibleDocuments(userId: string): Promise<DashboardDocument[]> {
   const [mine, shared] = await Promise.all([getMyFileRows(userId), getSharedFileRows(userId)]);
-  return sortByCreatedAtDesc([...mine, ...shared]).map(toDisplayDocument);
+  const canDeleteMap = await computeCanDeleteMap(mine.map((r) => r.id), userId);
+  const mineIds = new Set(mine.map((r) => r.id));
+  const sorted = sortByCreatedAtDesc([...mine, ...shared]);
+  return sorted.map((row) => toDisplayDocument(row, mineIds.has(row.id) ? canDeleteMap.get(row.id) ?? true : false));
 }
 
 export async function getNavCounts(userId: string) {
