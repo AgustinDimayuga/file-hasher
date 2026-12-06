@@ -1,4 +1,5 @@
 import { createSupabaseServerClient } from "@/lib/supabase/server";
+import { getOrgAccessibleFileIds } from "@/lib/data/file-access";
 import type { DashboardDocument } from "@/components/dashboard/types";
 import { inferFileKind } from "./file-kind";
 import { formatDate, formatFileSize, formatRelativeTime, toInitials } from "./format";
@@ -49,17 +50,33 @@ async function getMyFileRows(userId: string): Promise<FileRow[]> {
   return data ?? [];
 }
 
-async function getSharedFileRows(userId: string): Promise<FileRow[]> {
+async function getSharedFileIds(userId: string): Promise<string[]> {
   const supabase = createSupabaseServerClient();
 
-  const { data, error } = await supabase
+  const { data: permissions, error } = await supabase
     .from("file_permissions")
-    .select(`file:files!file_id(${FILE_SELECT})`)
-    .eq("user_id", userId)
-    .overrideTypes<{ file: FileRow }[]>();
+    .select("file_id")
+    .eq("user_id", userId);
 
   if (error) throw new Error(error.message);
-  return (data ?? []).map((row) => row.file);
+
+  const orgFileIds = await getOrgAccessibleFileIds(userId);
+  return Array.from(new Set([...(permissions ?? []).map((p) => p.file_id), ...orgFileIds]));
+}
+
+async function getSharedFileRows(userId: string): Promise<FileRow[]> {
+  const supabase = createSupabaseServerClient();
+  const fileIds = await getSharedFileIds(userId);
+  if (fileIds.length === 0) return [];
+
+  const { data, error } = await supabase
+    .from("files")
+    .select(FILE_SELECT)
+    .in("id", fileIds)
+    .overrideTypes<FileRow[]>();
+
+  if (error) throw new Error(error.message);
+  return data ?? [];
 }
 
 function sortByCreatedAtDesc(rows: FileRow[]): FileRow[] {
@@ -84,16 +101,15 @@ export async function getVisibleDocuments(userId: string): Promise<DashboardDocu
 export async function getNavCounts(userId: string) {
   const supabase = createSupabaseServerClient();
 
-  const [myFiles, shared] = await Promise.all([
+  const [myFiles, sharedFileIds] = await Promise.all([
     supabase.from("files").select("id", { count: "exact", head: true }).eq("owner_id", userId),
-    supabase.from("file_permissions").select("id", { count: "exact", head: true }).eq("user_id", userId),
+    getSharedFileIds(userId),
   ]);
 
   if (myFiles.error) throw new Error(myFiles.error.message);
-  if (shared.error) throw new Error(shared.error.message);
 
   return {
     myFiles: myFiles.count ?? 0,
-    shared: shared.count ?? 0,
+    shared: sharedFileIds.length,
   };
 }

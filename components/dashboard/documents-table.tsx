@@ -1,5 +1,6 @@
 "use client";
 
+import { useState } from "react";
 import type { DashboardDocument } from "./types";
 import { FileIcon } from "./file-icon";
 import { Avatar } from "./avatar";
@@ -9,6 +10,19 @@ import { useUploadProgress } from "./upload-progress-context";
 
 export function DocumentsTable({ documents }: { documents: DashboardDocument[] }) {
   const { pendingFileName } = useUploadProgress();
+  const [deletingIds, setDeletingIds] = useState<Set<string>>(new Set());
+
+  function setRowDeleting(id: string, deleting: boolean) {
+    setDeletingIds((prev) => {
+      const next = new Set(prev);
+      if (deleting) {
+        next.add(id);
+      } else {
+        next.delete(id);
+      }
+      return next;
+    });
+  }
 
   return (
     <table className="w-full border-collapse text-left">
@@ -26,7 +40,9 @@ export function DocumentsTable({ documents }: { documents: DashboardDocument[] }
         {documents.map((doc) => (
           <tr
             key={doc.id}
-            className="border-b border-zinc-100 text-sm hover:bg-zinc-50 dark:border-zinc-900 dark:hover:bg-zinc-900/50"
+            className={`border-b border-zinc-100 text-sm transition-opacity duration-200 hover:bg-zinc-50 dark:border-zinc-900 dark:hover:bg-zinc-900/50 ${
+              deletingIds.has(doc.id) ? "pointer-events-none opacity-40" : ""
+            }`}
           >
             <td className="py-3 pr-4">
               <div className="flex items-center gap-3">
@@ -43,7 +59,11 @@ export function DocumentsTable({ documents }: { documents: DashboardDocument[] }
               <Avatar initials={doc.owner.initials} name={doc.owner.name} />
             </td>
             <td className="py-3 text-right">
-              <RowActions documentId={doc.id} fileName={doc.name} />
+              <RowActions
+                documentId={doc.id}
+                fileName={doc.name}
+                onDeletingChange={(deleting) => setRowDeleting(doc.id, deleting)}
+              />
             </td>
           </tr>
         ))}

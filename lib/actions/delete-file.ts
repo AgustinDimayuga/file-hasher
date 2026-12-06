@@ -1,0 +1,46 @@
+"use server";
+
+import { revalidatePath } from "next/cache";
+import { createSupabaseServerClient } from "@/lib/supabase/server";
+import { getCurrentUser } from "@/lib/auth/current-user";
+
+const BUCKET = "secure-files";
+
+export type DeleteFileResult = { success: true } | { success: false; error: string };
+
+export async function deleteFile(fileId: string): Promise<DeleteFileResult> {
+  const user = await getCurrentUser();
+  if (!user) {
+    return { success: false, error: "You must be signed in to delete files." };
+  }
+
+  const supabase = createSupabaseServerClient();
+
+  const { data: file, error: fetchError } = await supabase
+    .from("files")
+    .select("id, owner_id, storage_path")
+    .eq("id", fileId)
+    .maybeSingle();
+
+  if (fetchError || !file) {
+    return { success: false, error: "File not found." };
+  }
+
+  if (file.owner_id !== user.id) {
+    return { success: false, error: "Only the file owner can delete this file." };
+  }
+
+  const { error: storageError } = await supabase.storage.from(BUCKET).remove([file.storage_path]);
+  if (storageError) {
+    return { success: false, error: "Failed to delete file from storage." };
+  }
+
+  const { error: deleteError } = await supabase.from("files").delete().eq("id", fileId);
+  if (deleteError) {
+    return { success: false, error: "Failed to delete file record." };
+  }
+
+  revalidatePath("/dashboard", "layout");
+
+  return { success: true };
+}

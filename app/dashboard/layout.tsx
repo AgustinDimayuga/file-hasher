@@ -3,6 +3,7 @@ import { Sidebar } from "@/components/dashboard/sidebar";
 import { UploadProgressProvider } from "@/components/dashboard/upload-progress-context";
 import { getCurrentUser } from "@/lib/auth/current-user";
 import { getNavCounts } from "@/lib/data/documents";
+import { getOrganizationsForUser, getPendingInvitesForUser } from "@/lib/data/organizations";
 import { toInitials } from "@/lib/data/format";
 import type { NavSection } from "@/components/dashboard/types";
 
@@ -14,7 +15,11 @@ export default async function DashboardLayout({ children }: LayoutProps<"/dashbo
     redirect("/");
   }
 
-  const counts = await getNavCounts(user.id);
+  const [counts, organizations, pendingInvites] = await Promise.all([
+    getNavCounts(user.id),
+    getOrganizationsForUser(user.id),
+    getPendingInvitesForUser(user.id),
+  ]);
 
   const navSections: NavSection[] = [
     {
@@ -22,6 +27,13 @@ export default async function DashboardLayout({ children }: LayoutProps<"/dashbo
       items: [
         { label: "My files", href: "/dashboard/my-files", count: counts.myFiles },
         { label: "Shared with me", href: "/dashboard/shared", count: counts.shared },
+      ],
+    },
+    {
+      title: "Organizations",
+      items: [
+        { label: "Organizations", href: "/dashboard/organizations", count: organizations.length },
+        { label: "Invitations", href: "/dashboard/invitations", count: pendingInvites.length },
       ],
     },
   ];

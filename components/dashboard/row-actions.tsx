@@ -1,17 +1,34 @@
 "use client";
 
-import { useEffect, useRef, useState } from "react";
-import { Download, MoreVertical, Pencil, RefreshCw, Share2, Trash2 } from "lucide-react";
+import { useEffect, useRef, useState, useTransition } from "react";
+import { useRouter } from "next/navigation";
+import { Download, Loader2, MoreVertical, RefreshCw, Share2, Trash2 } from "lucide-react";
 import { DownloadProgressModal, type DownloadStage } from "./download-progress-modal";
+import { ConfirmDialog } from "./confirm-dialog";
+import { ShareFileDialog } from "./share-file-dialog";
+import { deleteFile } from "@/lib/actions/delete-file";
 
 function delay(ms: number) {
   return new Promise((resolve) => setTimeout(resolve, ms));
 }
 
-export function RowActions({ documentId, fileName }: { documentId: string; fileName: string }) {
+export function RowActions({
+  documentId,
+  fileName,
+  onDeletingChange,
+}: {
+  documentId: string;
+  fileName: string;
+  onDeletingChange?: (deleting: boolean) => void;
+}) {
+  const router = useRouter();
   const [open, setOpen] = useState(false);
   const [downloadStage, setDownloadStage] = useState<DownloadStage | null>(null);
   const [downloadError, setDownloadError] = useState<string | null>(null);
+  const [confirmingDelete, setConfirmingDelete] = useState(false);
+  const [deleting, setDeleting] = useState(false);
+  const [sharing, setSharing] = useState(false);
+  const [, startTransition] = useTransition();
   const ref = useRef<HTMLDivElement>(null);
 
   useEffect(() => {
@@ -63,6 +80,25 @@ export function RowActions({ documentId, fileName }: { documentId: string; fileN
     }
   }
 
+  async function handleConfirmDelete() {
+    setConfirmingDelete(false);
+    setDeleting(true);
+    onDeletingChange?.(true);
+
+    const result = await deleteFile(documentId);
+
+    if (!result.success) {
+      setDeleting(false);
+      onDeletingChange?.(false);
+      window.alert(result.error);
+      return;
+    }
+
+    startTransition(() => {
+      router.refresh();
+    });
+  }
+
   const itemClassName =
     "flex w-full items-center gap-2 px-3 py-1.5 text-left text-sm text-zinc-600 hover:bg-zinc-100 dark:text-zinc-300 dark:hover:bg-zinc-800";
 
@@ -70,9 +106,10 @@ export function RowActions({ documentId, fileName }: { documentId: string; fileN
     <div ref={ref} className="relative">
       <button
         onClick={() => setOpen((value) => !value)}
-        className="rounded p-1 text-zinc-400 hover:bg-zinc-100 dark:hover:bg-zinc-800"
+        disabled={deleting}
+        className="rounded p-1 text-zinc-400 hover:bg-zinc-100 disabled:opacity-60 dark:hover:bg-zinc-800"
       >
-        <MoreVertical className="h-4 w-4" />
+        {deleting ? <Loader2 className="h-4 w-4 animate-spin" /> : <MoreVertical className="h-4 w-4" />}
       </button>
 
       {open && (
@@ -85,15 +122,23 @@ export function RowActions({ documentId, fileName }: { documentId: string; fileN
             <RefreshCw className="h-3.5 w-3.5" />
             Update
           </button>
-          <button onClick={() => setOpen(false)} className={itemClassName}>
+          <button
+            onClick={() => {
+              setOpen(false);
+              setSharing(true);
+            }}
+            className={itemClassName}
+          >
             <Share2 className="h-3.5 w-3.5" />
             Share
           </button>
-          <button onClick={() => setOpen(false)} className={itemClassName}>
-            <Pencil className="h-3.5 w-3.5" />
-            Rename
-          </button>
-          <button onClick={() => setOpen(false)} className={itemClassName}>
+          <button
+            onClick={() => {
+              setOpen(false);
+              setConfirmingDelete(true);
+            }}
+            className={itemClassName}
+          >
             <Trash2 className="h-3.5 w-3.5" />
             Delete
           </button>
@@ -106,6 +151,21 @@ export function RowActions({ documentId, fileName }: { documentId: string; fileN
           stage={downloadStage}
           errorMessage={downloadError}
           onClose={() => setDownloadStage(null)}
+        />
+      )}
+
+      {sharing && (
+        <ShareFileDialog fileId={documentId} fileName={fileName} onClose={() => setSharing(false)} />
+      )}
+
+      {confirmingDelete && (
+        <ConfirmDialog
+          title={`Delete "${fileName}"?`}
+          description="This cannot be undone. The file will be permanently removed."
+          confirmLabel="Delete"
+          destructive
+          onConfirm={handleConfirmDelete}
+          onCancel={() => setConfirmingDelete(false)}
         />
       )}
     </div>
