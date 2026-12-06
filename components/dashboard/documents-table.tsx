@@ -1,9 +1,15 @@
+"use client";
+
 import type { DashboardDocument } from "./types";
 import { FileIcon } from "./file-icon";
 import { Avatar } from "./avatar";
 import { RowActions } from "./row-actions";
+import { DocumentRowSkeleton } from "./documents-skeleton";
+import { useUploadProgress } from "./upload-progress-context";
 
 export function DocumentsTable({ documents }: { documents: DashboardDocument[] }) {
+  const { pendingFileName } = useUploadProgress();
+
   return (
     <table className="w-full border-collapse text-left">
       <thead>
@@ -16,6 +22,7 @@ export function DocumentsTable({ documents }: { documents: DashboardDocument[] }
         </tr>
       </thead>
       <tbody>
+        {pendingFileName && <DocumentRowSkeleton key="pending-upload" />}
         {documents.map((doc) => (
           <tr
             key={doc.id}

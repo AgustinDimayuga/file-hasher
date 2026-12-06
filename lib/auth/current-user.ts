@@ -1,6 +1,7 @@
+import { cookies } from "next/headers";
 import { createSupabaseServerClient } from "@/lib/supabase/server";
-
-export const CURRENT_USER_EMAIL = "guy@secureshare.test";
+import { verifySessionToken } from "./jwt";
+import { SESSION_COOKIE } from "./constants";
 
 export type CurrentUser = {
   id: string;
@@ -8,18 +9,21 @@ export type CurrentUser = {
   full_name: string;
 };
 
-export async function getCurrentUser(): Promise<CurrentUser> {
-  const supabase = createSupabaseServerClient();
+export async function getCurrentUser(): Promise<CurrentUser | null> {
+  const token = (await cookies()).get(SESSION_COOKIE)?.value;
+  if (!token) return null;
 
+  const payload = verifySessionToken(token);
+  if (!payload) return null;
+
+  const supabase = createSupabaseServerClient();
   const { data, error } = await supabase
     .from("users")
     .select("id, email, full_name")
-    .eq("email", CURRENT_USER_EMAIL)
+    .eq("id", payload.sub)
     .single();
 
-  if (error || !data) {
-    throw new Error("Current user not found");
-  }
+  if (error || !data) return null;
 
   return data;
 }

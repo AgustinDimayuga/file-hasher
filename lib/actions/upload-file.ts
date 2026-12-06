@@ -2,6 +2,7 @@
 
 import { createHash, randomUUID } from "node:crypto";
 import { revalidatePath } from "next/cache";
+import { redirect } from "next/navigation";
 import { createSupabaseServerClient } from "@/lib/supabase/server";
 import { getCurrentUser } from "@/lib/auth/current-user";
 
@@ -14,6 +15,8 @@ export async function uploadFile(formData: FormData) {
   }
 
   const user = await getCurrentUser();
+  if (!user) redirect("/");
+
   const supabase = createSupabaseServerClient();
 
   const buffer = Buffer.from(await file.arrayBuffer());

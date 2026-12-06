@@ -1,34 +1,54 @@
 "use client";
 
-import { useRef, useState } from "react";
+import { useLayoutEffect, useRef, useState, useTransition, type ChangeEvent } from "react";
+import { useRouter } from "next/navigation";
 import { Upload } from "lucide-react";
 import { uploadFile } from "@/lib/actions/upload-file";
+import { useUploadProgress } from "./upload-progress-context";
+
+type Phase = "idle" | "uploading" | "refreshing";
 
 export function UploadButton() {
-  const formRef = useRef<HTMLFormElement>(null);
+  const router = useRouter();
   const inputRef = useRef<HTMLInputElement>(null);
-  const [pending, setPending] = useState(false);
+  const [phase, setPhase] = useState<Phase>("idle");
+  const [isRefreshing, startTransition] = useTransition();
+  const { setPendingFileName } = useUploadProgress();
+
+  useLayoutEffect(() => {
+    if (phase === "refreshing" && !isRefreshing) {
+      setPhase("idle");
+      setPendingFileName(null);
+    }
+  }, [phase, isRefreshing, setPendingFileName]);
+
+  async function handleFileChange(event: ChangeEvent<HTMLInputElement>) {
+    const file = event.target.files?.[0];
+    if (!file) return;
+
+    setPhase("uploading");
+    setPendingFileName(file.name);
+
+    const formData = new FormData();
+    formData.set("file", file);
+
+    try {
+      await uploadFile(formData);
+    } finally {
+      event.target.value = "";
+    }
+
+    setPhase("refreshing");
+    startTransition(() => {
+      router.refresh();
+    });
+  }
+
+  const pending = phase !== "idle";
 
   return (
-    <form
-      ref={formRef}
-      action={async (formData) => {
-        setPending(true);
-        try {
-          await uploadFile(formData);
-          formRef.current?.reset();
-        } finally {
-          setPending(false);
-        }
-      }}
-    >
-      <input
-        ref={inputRef}
-        type="file"
-        name="file"
-        className="hidden"
-        onChange={() => formRef.current?.requestSubmit()}
-      />
+    <>
+      <input ref={inputRef} type="file" className="hidden" onChange={handleFileChange} />
       <button
         type="button"
         disabled={pending}
@@ -38,6 +58,6 @@ export function UploadButton() {
         <Upload className="h-4 w-4" />
         {pending ? "Uploading..." : "Upload files"}
       </button>
-    </form>
+    </>
   );
 }

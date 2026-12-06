@@ -29,32 +29,38 @@ export function RowActions({ documentId, fileName }: { documentId: string; fileN
     setDownloadError(null);
     setDownloadStage("fetching");
 
-    const response = await fetch(`/files/${documentId}/download`);
+    try {
+      const response = await fetch(`/files/${documentId}/download`);
 
-    if (!response.ok) {
-      const body = await response.json().catch(() => null);
-      setDownloadError(body?.error ?? "Download failed");
-      setDownloadStage("error");
-      return;
+      if (!response.ok) {
+        const body = await response.json().catch(() => null);
+        if (response.status === 409) {
+          setDownloadStage("verified");
+        }
+        setDownloadError(body?.error ?? "Download failed");
+        return;
+      }
+
+      setDownloadStage("verifying");
+      await delay(500);
+
+      const blob = await response.blob();
+      setDownloadStage("verified");
+      await delay(400);
+
+      const url = URL.createObjectURL(blob);
+      const link = document.createElement("a");
+      link.href = url;
+      link.download = fileName;
+      link.click();
+      URL.revokeObjectURL(url);
+
+      setDownloadStage("complete");
+      await delay(1200);
+      setDownloadStage(null);
+    } catch {
+      setDownloadError("Could not reach the server. Check your connection and try again.");
     }
-
-    setDownloadStage("verifying");
-    await delay(500);
-
-    const blob = await response.blob();
-    setDownloadStage("verified");
-    await delay(400);
-
-    const url = URL.createObjectURL(blob);
-    const link = document.createElement("a");
-    link.href = url;
-    link.download = fileName;
-    link.click();
-    URL.revokeObjectURL(url);
-
-    setDownloadStage("complete");
-    await delay(1200);
-    setDownloadStage(null);
   }
 
   const itemClassName =
@@ -95,7 +101,12 @@ export function RowActions({ documentId, fileName }: { documentId: string; fileN
       )}
 
       {downloadStage && (
-        <DownloadProgressModal fileName={fileName} stage={downloadStage} errorMessage={downloadError} />
+        <DownloadProgressModal
+          fileName={fileName}
+          stage={downloadStage}
+          errorMessage={downloadError}
+          onClose={() => setDownloadStage(null)}
+        />
       )}
     </div>
   );

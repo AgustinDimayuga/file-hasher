@@ -2,7 +2,7 @@
 
 import { AlertCircle, CheckCircle2, Loader2 } from "lucide-react";
 
-export type DownloadStage = "fetching" | "verifying" | "verified" | "complete" | "error";
+export type DownloadStage = "fetching" | "verifying" | "verified" | "complete";
 
 const STEPS: { stage: DownloadStage; label: string }[] = [
   { stage: "fetching", label: "Grabbing file from storage" },
@@ -17,12 +17,15 @@ export function DownloadProgressModal({
   fileName,
   stage,
   errorMessage,
+  onClose,
 }: {
   fileName: string;
   stage: DownloadStage;
   errorMessage: string | null;
+  onClose: () => void;
 }) {
   const currentIndex = ORDER.indexOf(stage);
+  const hasError = errorMessage !== null;
 
   return (
     <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/40">
@@ -31,13 +34,13 @@ export function DownloadProgressModal({
 
         <div className="mt-4 flex flex-col gap-3">
           {STEPS.map((step, index) => {
-            const isError = stage === "error" && index === currentIndex;
-            const isDone = stage !== "error" && (index < currentIndex || stage === "complete");
-            const isActive = stage !== "error" && stage !== "complete" && index === currentIndex;
+            const isFailed = hasError && index === currentIndex;
+            const isDone = index < currentIndex || (!hasError && stage === "complete");
+            const isActive = !hasError && stage !== "complete" && index === currentIndex;
 
             return (
               <div key={step.stage} className="flex items-center gap-2 text-sm">
-                {isError ? (
+                {isFailed ? (
                   <AlertCircle className="h-4 w-4 shrink-0 text-red-500" />
                 ) : isDone ? (
                   <CheckCircle2 className="h-4 w-4 shrink-0 text-emerald-500" />
@@ -54,10 +57,18 @@ export function DownloadProgressModal({
           })}
         </div>
 
-        {stage === "error" && (
-          <div className="mt-4 rounded-lg bg-red-50 px-3 py-2 text-sm text-red-600 dark:bg-red-950 dark:text-red-400">
-            {errorMessage}
-          </div>
+        {hasError && (
+          <>
+            <div className="mt-4 rounded-lg bg-red-50 px-3 py-2 text-sm text-red-600 dark:bg-red-950 dark:text-red-400">
+              {errorMessage}
+            </div>
+            <button
+              onClick={onClose}
+              className="mt-3 w-full rounded-lg border border-zinc-200 px-3 py-1.5 text-sm text-zinc-600 hover:bg-zinc-100 dark:border-zinc-800 dark:text-zinc-300 dark:hover:bg-zinc-800"
+            >
+              Close
+            </button>
+          </>
         )}
       </div>
     </div>

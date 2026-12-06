@@ -1,14 +1,23 @@
 "use client";
 
-import { LayoutDashboard, Settings } from "lucide-react";
+import { LayoutDashboard, LogOut, Settings } from "lucide-react";
 import Link from "next/link";
-import { usePathname } from "next/navigation";
+import { usePathname, useRouter } from "next/navigation";
+import { logOut } from "@/lib/actions/auth";
+import { clearToken } from "@/lib/auth/client-token";
 import type { DashboardUser, NavSection } from "./types";
 import { Avatar } from "./avatar";
 import { UploadButton } from "./upload-button";
 
 export function Sidebar({ user, navSections }: { user: DashboardUser; navSections: NavSection[] }) {
   const pathname = usePathname();
+  const router = useRouter();
+
+  async function handleLogOut() {
+    await logOut();
+    clearToken();
+    router.push("/");
+  }
 
   return (
     <aside className="flex h-full w-64 shrink-0 flex-col border-r border-zinc-200 bg-white p-4 dark:border-zinc-800 dark:bg-zinc-950">
@@ -63,6 +72,14 @@ export function Sidebar({ user, navSections }: { user: DashboardUser; navSection
         <Settings className="h-4 w-4" />
         Settings
       </Link>
+
+      <button
+        onClick={handleLogOut}
+        className="flex items-center gap-2 rounded-lg px-3 py-2 text-sm text-zinc-600 hover:bg-zinc-100 dark:text-zinc-300 dark:hover:bg-zinc-900"
+      >
+        <LogOut className="h-4 w-4" />
+        Log out
+      </button>
 
       <div className="mt-4 border-t border-zinc-200 pt-4 dark:border-zinc-800">
         <Avatar initials={user.initials} name={user.name} />
