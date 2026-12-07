@@ -21,7 +21,12 @@ export type FileRow = {
 export const FILE_SELECT =
   "id, original_name, content_type, size_bytes, created_at, updated_at, owner:users!owner_id(id, email, full_name)";
 
-export function toDisplayDocument(file: FileRow, canDelete: boolean, canUpdate: boolean): DashboardDocument {
+export function toDisplayDocument(
+  file: FileRow,
+  canDelete: boolean,
+  canUpdate: boolean,
+  canShare: boolean,
+): DashboardDocument {
   return {
     id: file.id,
     name: file.original_name,
@@ -35,5 +40,6 @@ export function toDisplayDocument(file: FileRow, canDelete: boolean, canUpdate: 
     },
     canDelete,
     canUpdate,
+    canShare,
   };
 }

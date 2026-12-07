@@ -15,6 +15,7 @@ export type DashboardDocument = {
   owner: DashboardUser;
   canDelete: boolean;
   canUpdate: boolean;
+  canShare: boolean;
 };
 
 export type NavItem = {

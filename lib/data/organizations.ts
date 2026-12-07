@@ -359,7 +359,9 @@ export async function getOrgBrowseView(
       fileCount: fileCountByFolder.get(folder.id) ?? 0,
       subfolderCount: subfolderCountByParent.get(folder.id) ?? 0,
     })),
-    files: (fileRows ?? []).map((row) => toDisplayDocument(row, canDeleteFile(row.id, row.owner.id), true)),
+    files: (fileRows ?? []).map((row) =>
+      toDisplayDocument(row, canDeleteFile(row.id, row.owner.id), true, row.owner.id === requestingUserId),
+    ),
   };
 }
 
