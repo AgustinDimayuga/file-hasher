@@ -76,7 +76,7 @@ export function OrganizationDetailView({ organization }: { organization: Organiz
           {organization.isCurrentUserOwner ? (
             <button
               onClick={() => setConfirmingDelete(true)}
-              className="flex items-center gap-2 rounded-lg border border-red-200 px-3 py-1.5 text-sm text-red-600 hover:bg-red-50 dark:border-red-900 dark:text-red-400 dark:hover:bg-red-950"
+              className="flex items-center gap-2 rounded-lg cursor-pointer border border-red-200 px-3 py-1.5 text-sm text-red-600 hover:bg-red-50 dark:border-red-900 dark:text-red-400 dark:hover:bg-red-950"
             >
               <Trash2 className="h-3.5 w-3.5" />
               Delete organization
@@ -84,7 +84,7 @@ export function OrganizationDetailView({ organization }: { organization: Organiz
           ) : (
             <button
               onClick={() => setConfirmingLeave(true)}
-              className="flex items-center gap-2 rounded-lg border border-zinc-200 px-3 py-1.5 text-sm text-zinc-600 hover:bg-zinc-100 dark:border-zinc-800 dark:text-zinc-300 dark:hover:bg-zinc-800"
+              className="flex items-center gap-2 rounded-lg cursor-pointer border border-zinc-200 px-3 py-1.5 text-sm text-zinc-600 hover:bg-zinc-100 dark:border-zinc-800 dark:text-zinc-300 dark:hover:bg-zinc-800"
             >
               <LogOut className="h-3.5 w-3.5" />
               Leave organization

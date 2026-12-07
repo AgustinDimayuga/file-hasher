@@ -86,7 +86,7 @@ export function DocumentsTable({
               <RowActions
                 documentId={doc.id}
                 fileName={doc.name}
-                hideShare={hideShare}
+                hideShare={hideShare || !doc.canUpdate}
                 manageHref={manageHref}
                 hideDelete={!doc.canDelete}
                 hideUpdate={!doc.canUpdate}

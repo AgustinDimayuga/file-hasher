@@ -136,19 +136,70 @@ export function RowActions({
   }
 
   const itemClassName =
-    "flex w-full items-center gap-2 px-3 py-1.5 text-left text-sm text-zinc-600 hover:bg-zinc-100 dark:text-zinc-300 dark:hover:bg-zinc-800";
+    "rounded cursor-pointer p-1.5 text-zinc-300 hover:bg-zinc-100 dark:hover:bg-zinc-800";
+    
 
   return (
     <div ref={ref} className="relative">
-      <button
+      {/* <button
         onClick={() => setOpen((value) => !value)}
         disabled={deleting}
         className="rounded p-1 text-zinc-400 hover:bg-zinc-100 disabled:opacity-60 dark:hover:bg-zinc-800"
       >
         {deleting ? <Loader2 className="h-4 w-4 animate-spin" /> : <MoreVertical className="h-4 w-4" />}
-      </button>
+      </button> */}
 
-      
+      <div className="flex gap-1.5">
+        <button title="Download" onClick={handleDownload} className={itemClassName}>
+          <Download className="h-4 w-4" />
+        </button>
+
+        {!hideUpdate && (
+          <button
+            title="Update"
+            onClick={() => {
+              setOpen(false);
+              setUpdateError(null);
+              setUpdating(true);
+            }}
+            className={itemClassName}
+            >
+            <RefreshCw className="h-4 w-4" />
+          </button>
+        )}
+
+        {manageHref ? (
+          <Link title="Manage access" href={manageHref} onClick={() => setOpen(false)} className={itemClassName}>
+            <ShieldCheck className="h-4 w-4" />
+          </Link>
+            ) : (
+              !hideShare && (
+                <button
+                  title="Share"
+                  onClick={() => {
+                    setOpen(false);
+                    setSharing(true);
+                  }}
+                  className={itemClassName}
+                >
+                  <UserPlus className="h-4 w-4" />
+                </button>
+              )
+            )}
+
+        {!hideDelete && (
+          <button
+            title="Delete"
+            onClick={() => {
+              setOpen(false);
+              setConfirmingDelete(true);
+            }}
+            className={itemClassName}
+            >
+            <Trash2 className="h-4 w-4" />
+          </button>
+        )}
+      </div>
 
       {open && (
         <div className="absolute right-0 z-10 mt-1 w-36 rounded-lg border border-zinc-200 bg-white py-1 shadow-lg dark:border-zinc-800 dark:bg-zinc-900">

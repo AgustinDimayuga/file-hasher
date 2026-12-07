@@ -69,7 +69,7 @@ export function FoldersPanel({ organization }: { organization: OrganizationDetai
               {(organization.canManageAllFolders || organization.managedFolderIds.includes(folder.id)) && (
                 <button
                   onClick={() => setDeletingId(folder.id)}
-                  className="rounded p-1.5 text-zinc-400 hover:bg-zinc-100 dark:hover:bg-zinc-800"
+                  className="rounded cursor-pointer p-1.5 text-zinc-400 hover:bg-zinc-100 dark:hover:bg-zinc-800"
                 >
                   <Trash2 className="h-3.5 w-3.5" />
                 </button>

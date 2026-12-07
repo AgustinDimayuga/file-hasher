@@ -161,12 +161,12 @@ export function RoleFormDialog({
 
           {scope.isCurrentUserOwner && (
             <div className="mt-5 border-t border-zinc-100 pt-4 dark:border-zinc-800">
-              <div className="text-xs font-medium uppercase text-zinc-400">Org-wide capabilities</div>
+              <div className="text-xs font-medium uppercase text-zinc-400">Organization-wide capabilities</div>
               <div className="mt-3 flex flex-col gap-3">
                 <label className="flex items-start gap-2 text-sm">
                   <Checkbox name="canManageMembers" defaultChecked={role?.canManageMembers} className="mt-0.5" />
                   <span>
-                    Can manage members org-wide
+                    Can manage members organization-wide
                     <span className="block text-xs text-zinc-500">Add, remove, and reassign roles for anyone.</span>
                   </span>
                 </label>
@@ -174,7 +174,7 @@ export function RoleFormDialog({
                 <label className="flex items-start gap-2 text-sm">
                   <Checkbox name="canGrantFileAccess" defaultChecked={role?.canGrantFileAccess} className="mt-0.5" />
                   <span>
-                    Can grant individual file access org-wide
+                    Can grant individual file access organization-wide
                     <span className="block text-xs text-zinc-500">
                       Grant a specific file to a specific member, outside folder grants.
                     </span>

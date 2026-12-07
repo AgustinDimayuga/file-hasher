@@ -44,7 +44,7 @@ export function RolesPanel({ organization }: { organization: OrganizationDetail 
         {(organization.canManageAllFolders || organization.managedFolderIds.length > 0) && (
           <button
             onClick={() => setEditingRole("new")}
-            className="flex items-center gap-2 rounded-lg bg-indigo-600 px-3 py-1.5 text-sm font-medium text-white hover:bg-indigo-700"
+            className="flex items-center gap-2 rounded-lg cursor-pointer bg-indigo-600 px-3 py-1.5 text-sm font-medium text-white hover:bg-indigo-700"
           >
             <Plus className="h-3.5 w-3.5" />
             New role
@@ -104,13 +104,13 @@ export function RolesPanel({ organization }: { organization: OrganizationDetail 
               <div className="flex items-center gap-1">
                 <button
                   onClick={() => setEditingRole(role)}
-                  className="rounded p-1.5 text-zinc-400 hover:bg-zinc-100 dark:hover:bg-zinc-800"
+                  className="rounded cursor-pointer p-1.5 text-zinc-400 hover:bg-zinc-100 dark:hover:bg-zinc-800"
                 >
                   <Pencil className="h-3.5 w-3.5" />
                 </button>
                 <button
                   onClick={() => setDeletingRoleId(role.id)}
-                  className="rounded p-1.5 text-zinc-400 hover:bg-zinc-100 dark:hover:bg-zinc-800"
+                  className="rounded cursor-pointer p-1.5 text-zinc-400 hover:bg-zinc-100 dark:hover:bg-zinc-800"
                 >
                   <Trash2 className="h-3.5 w-3.5" />
                 </button>

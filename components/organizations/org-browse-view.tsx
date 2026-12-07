@@ -2,7 +2,7 @@
 
 import { useState } from "react";
 import Link from "next/link";
-import { ChevronRight, FileText, Folder, Plus, Settings, ShieldCheck } from "lucide-react";
+import { ChevronRight, FileText, Folder, Folders, Plus, Settings, ShieldCheck } from "lucide-react";
 import type { OrgBrowseView as OrgBrowseViewData } from "@/lib/data/organizations";
 import { DocumentsTable } from "@/components/dashboard/documents-table";
 import { uploadDestinationKey, useUploadProgress } from "@/components/dashboard/upload-progress-context";
@@ -41,7 +41,7 @@ export function OrgBrowseView({ view, highlightId }: { view: OrgBrowseViewData; 
           {view.canManageCurrentFolder && (
             <button
               onClick={() => setCreatingFolder(true)}
-              className="flex items-center gap-2 rounded-lg bg-indigo-600 px-3 py-1.5 text-sm font-medium text-white hover:bg-indigo-700"
+              className="flex items-center gap-2 rounded-lg cursor-pointer bg-indigo-600 px-3 py-1.5 text-sm font-medium text-white hover:bg-indigo-700"
             >
               <Plus className="h-3.5 w-3.5" />
               New folder
@@ -77,7 +77,11 @@ export function OrgBrowseView({ view, highlightId }: { view: OrgBrowseViewData; 
               <Folder className="h-6 w-6 text-indigo-500" />
               <span className="truncate font-medium">{folder.name}</span>
               <span className="flex items-center gap-2 text-xs text-zinc-500">
-                {folder.subfolderCount > 0 && <span>{folder.subfolderCount} folders</span>}
+                {folder.subfolderCount > 0 && 
+                  <span className="flex items-center gap-1">
+                    <Folders className="h-3 w-3" />
+                    {folder.subfolderCount}
+                  </span>}
                 <span className="flex items-center gap-1">
                   <FileText className="h-3 w-3" />
                   {folder.fileCount}
@@ -93,7 +97,7 @@ export function OrgBrowseView({ view, highlightId }: { view: OrgBrowseViewData; 
           <p className="text-sm text-zinc-500">
             {view.currentFolderId
               ? "This folder is empty."
-              : "Nothing shared with this organization yet. Share a file from your dashboard's “Share” menu, or upload directly into this org."}
+              : "Nothing shared with this organization yet. Share a file from your dashboard's “Share” menu, or upload directly into this organization."}
           </p>
         ) : (
           (view.files.length > 0 || hasPendingUploadHere) && (
