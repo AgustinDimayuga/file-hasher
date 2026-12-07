@@ -154,10 +154,10 @@ export default function SignupPage() {
           </label>
 
           <label className="flex flex-col gap-1 text-sm">
-            <span className="text-zinc-600 dark:text-zinc-400">Passphrase (click on the dice to generate a new passphrase)</span>
+            <span className="text-zinc-600 dark:text-zinc-400">Passphrase</span>
             <div className="flex">
               <p className="rounded-lg bg-zinc-100 px-3 py-2 font-mono text-xs dark:bg-zinc-800">{passphrase || 'Generating Passphrase...'}</p>
-              <button type="button" onClick={regeneratePassphrase} disabled={isGenerating} className="cursor-pointer shrink-0 rounded-md p-1 text-zinc-500 disabled:opacity-50 dark:text-zinc-400">
+              <button title="Regenerate passphrase" type="button" onClick={regeneratePassphrase} disabled={isGenerating} className="cursor-pointer shrink-0 rounded-md p-1 text-zinc-500 disabled:opacity-50 dark:text-zinc-400">
                 <Dice5/>
               </button>
             </div>
