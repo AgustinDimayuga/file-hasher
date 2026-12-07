@@ -1,18 +1,28 @@
 import { NextResponse } from "next/server";
 import type { NextRequest } from "next/server";
 import { SESSION_COOKIE } from "@/lib/auth/constants";
+import { verifySessionToken } from "@/lib/auth/jwt";
 
 const PUBLIC_ONLY_PATHS = ["/", "/signup"];
 
 export function proxy(request: NextRequest) {
-  const hasSession = Boolean(request.cookies.get(SESSION_COOKIE)?.value);
+  const token = request.cookies.get(SESSION_COOKIE)?.value;
+  const hasValidSession = Boolean(token && verifySessionToken(token));
   const { pathname } = request.nextUrl;
 
-  if (!hasSession && pathname.startsWith("/dashboard")) {
+  if (token && !hasValidSession) {
+    const response = pathname.startsWith("/dashboard")
+      ? NextResponse.redirect(new URL("/", request.url))
+      : NextResponse.next();
+    response.cookies.delete(SESSION_COOKIE);
+    return response;
+  }
+
+  if (!hasValidSession && pathname.startsWith("/dashboard")) {
     return NextResponse.redirect(new URL("/", request.url));
   }
 
-  if (hasSession && request.method === "GET" && PUBLIC_ONLY_PATHS.includes(pathname)) {
+  if (hasValidSession && request.method === "GET" && PUBLIC_ONLY_PATHS.includes(pathname)) {
     return NextResponse.redirect(new URL("/dashboard", request.url));
   }
 

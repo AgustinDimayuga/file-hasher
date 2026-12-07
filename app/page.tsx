@@ -4,22 +4,19 @@ import { useEffect, useState, type FormEvent } from "react";
 import { useRouter } from "next/navigation";
 import Link from "next/link";
 import { logIn } from "@/lib/actions/auth";
-import { getToken, setToken } from "@/lib/auth/client-token";
+import { clearToken, setToken } from "@/lib/auth/client-token";
 import { Spinner } from "@/components/ui/spinner";
 
 export default function LoginPage() {
   const router = useRouter();
-  const [checkingSession, setCheckingSession] = useState(true);
   const [isPending, setIsPending] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
   useEffect(() => {
-    if (getToken()) {
-      router.push("/dashboard");
-      return;
-    }
-    setCheckingSession(false);
-  }, [router]);
+    // Reaching this page at all means the server-side proxy has already decided
+    // we're not authenticated, so any leftover client-side token is stale.
+    clearToken();
+  }, []);
 
   async function handleSubmit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
@@ -36,14 +33,6 @@ export default function LoginPage() {
 
     setError(result.error);
     setIsPending(false);
-  }
-
-  if (checkingSession) {
-    return (
-      <div className="flex flex-1 items-center justify-center bg-zinc-50 dark:bg-zinc-950">
-        <Spinner className="h-8 w-8 text-indigo-600" />
-      </div>
-    );
   }
 
   return (
