@@ -5,6 +5,7 @@ import { revalidatePath } from "next/cache";
 import { createSupabaseServerClient } from "@/lib/supabase/server";
 import { getCurrentUser } from "@/lib/auth/current-user";
 import { logAuditEvent } from "@/lib/data/audit-log";
+import { canUserAccessFile } from "@/lib/data/file-access";
 
 const BUCKET = "secure-files";
 
@@ -33,8 +34,8 @@ export async function updateFile(fileId: string, formData: FormData): Promise<Up
     return { success: false, error: "File not found." };
   }
 
-  if (existing.owner_id !== user.id) {
-    return { success: false, error: "Only the file owner can update this file." };
+  if (!(await canUserAccessFile(user.id, fileId))) {
+    return { success: false, error: "You don't have access to this file." };
   }
 
   const buffer = Buffer.from(await file.arrayBuffer());

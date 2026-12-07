@@ -19,7 +19,8 @@ async function getMyFileRows(userId: string): Promise<FileRow[]> {
   return data ?? [];
 }
 
-async function getSharedFileIds(userId: string): Promise<string[]> {
+// Files a specific person chose to share directly with this user (not via any organization).
+async function getDirectSharedFileIds(userId: string): Promise<string[]> {
   const supabase = createSupabaseServerClient();
 
   const { data: permissions, error } = await supabase
@@ -28,16 +29,22 @@ async function getSharedFileIds(userId: string): Promise<string[]> {
     .eq("user_id", userId);
 
   if (error) throw new Error(error.message);
-
-  const orgFileIds = await getOrgAccessibleFileIds(userId);
-  return Array.from(new Set([...(permissions ?? []).map((p) => p.file_id), ...orgFileIds]));
+  return (permissions ?? []).map((p) => p.file_id);
 }
 
-async function getSharedFileRows(userId: string): Promise<FileRow[]> {
-  const supabase = createSupabaseServerClient();
-  const fileIds = await getSharedFileIds(userId);
+// Everything reachable via a direct share OR any organization -- used for the "All documents" overview only.
+async function getAllAccessibleFileIds(userId: string): Promise<string[]> {
+  const [directFileIds, orgFileIds] = await Promise.all([
+    getDirectSharedFileIds(userId),
+    getOrgAccessibleFileIds(userId),
+  ]);
+  return Array.from(new Set([...directFileIds, ...orgFileIds]));
+}
+
+async function getFileRowsByIds(fileIds: string[]): Promise<FileRow[]> {
   if (fileIds.length === 0) return [];
 
+  const supabase = createSupabaseServerClient();
   const { data, error } = await supabase
     .from("files")
     .select(FILE_SELECT)
@@ -99,33 +106,35 @@ export async function getMyFiles(userId: string): Promise<DashboardDocument[]> {
 }
 
 export async function getSharedWithMe(userId: string): Promise<DashboardDocument[]> {
-  const rows = sortByCreatedAtDesc(await getSharedFileRows(userId));
-  return rows.map((row) => toDisplayDocument(row, false, false));
+  const fileIds = await getDirectSharedFileIds(userId);
+  const rows = sortByCreatedAtDesc(await getFileRowsByIds(fileIds));
+  return rows.map((row) => toDisplayDocument(row, false, true));
 }
 
 export async function getVisibleDocuments(userId: string): Promise<DashboardDocument[]> {
-  const [mine, shared] = await Promise.all([getMyFileRows(userId), getSharedFileRows(userId)]);
+  const [mine, sharedFileIds] = await Promise.all([getMyFileRows(userId), getAllAccessibleFileIds(userId)]);
+  const shared = await getFileRowsByIds(sharedFileIds);
   const canDeleteMap = await computeCanDeleteMap(mine.map((r) => r.id), userId);
   const mineIds = new Set(mine.map((r) => r.id));
   const sorted = sortByCreatedAtDesc([...mine, ...shared]);
   return sorted.map((row) => {
     const isMine = mineIds.has(row.id);
-    return toDisplayDocument(row, isMine ? canDeleteMap.get(row.id) ?? true : false, isMine);
+    return toDisplayDocument(row, isMine ? canDeleteMap.get(row.id) ?? true : false, true);
   });
 }
 
 export async function getNavCounts(userId: string) {
   const supabase = createSupabaseServerClient();
 
-  const [myFiles, sharedFileIds] = await Promise.all([
+  const [myFiles, directSharedFileIds] = await Promise.all([
     supabase.from("files").select("id", { count: "exact", head: true }).eq("owner_id", userId),
-    getSharedFileIds(userId),
+    getDirectSharedFileIds(userId),
   ]);
 
   if (myFiles.error) throw new Error(myFiles.error.message);
 
   return {
     myFiles: myFiles.count ?? 0,
-    shared: sharedFileIds.length,
+    shared: directSharedFileIds.length,
   };
 }

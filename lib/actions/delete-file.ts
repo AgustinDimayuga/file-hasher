@@ -28,14 +28,16 @@ export async function deleteFile(fileId: string): Promise<DeleteFileResult> {
     return { success: false, error: "File not found." };
   }
 
-  if (file.owner_id !== user.id) {
-    return { success: false, error: "Only the file owner can delete this file." };
-  }
+  const isOwner = file.owner_id === user.id;
 
   const { data: orgShares } = await supabase
     .from("organization_shared_files")
     .select("org_id, folder_id")
     .eq("file_id", fileId);
+
+  if (!isOwner && (orgShares ?? []).length === 0) {
+    return { success: false, error: "Only the file owner can delete this file." };
+  }
 
   for (const share of orgShares ?? []) {
     const managed = await getManagedFolderIds(share.org_id, user.id);

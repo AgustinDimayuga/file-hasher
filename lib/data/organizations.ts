@@ -305,39 +305,41 @@ export async function getOrgBrowseView(
           .overrideTypes<FileRow[]>()
       : { data: [] as FileRow[] };
 
-  const ownFileIds = (fileRows ?? [])
-    .filter((row) => row.owner.id === requestingUserId)
-    .map((row) => row.id);
+  const visibleFileIds = (fileRows ?? []).map((row) => row.id);
 
-  const { data: allSharesForOwnFiles } =
-    ownFileIds.length > 0
+  const { data: allSharesForVisibleFiles } =
+    visibleFileIds.length > 0
       ? await supabase
           .from("organization_shared_files")
           .select("file_id, org_id, folder_id")
-          .in("file_id", ownFileIds)
+          .in("file_id", visibleFileIds)
       : { data: [] as { file_id: string; org_id: string; folder_id: string | null }[] };
 
-  const sharesByOwnFile = new Map<string, { org_id: string; folder_id: string | null }[]>();
-  for (const share of allSharesForOwnFiles ?? []) {
-    const existing = sharesByOwnFile.get(share.file_id) ?? [];
+  const sharesByFile = new Map<string, { org_id: string; folder_id: string | null }[]>();
+  for (const share of allSharesForVisibleFiles ?? []) {
+    const existing = sharesByFile.get(share.file_id) ?? [];
     existing.push(share);
-    sharesByOwnFile.set(share.file_id, existing);
+    sharesByFile.set(share.file_id, existing);
   }
 
   const managedByOrgForDelete = new Map<string, "all" | string[]>([[orgId, managed]]);
-  for (const share of allSharesForOwnFiles ?? []) {
+  for (const share of allSharesForVisibleFiles ?? []) {
     if (!managedByOrgForDelete.has(share.org_id)) {
       managedByOrgForDelete.set(share.org_id, await getManagedFolderIds(share.org_id, requestingUserId));
     }
   }
 
   function canDeleteFile(fileId: string, ownerId: string): boolean {
-    if (ownerId !== requestingUserId) return false;
-    const fileShares = sharesByOwnFile.get(fileId) ?? [];
-    return fileShares.every((share) => {
+    const fileShares = sharesByFile.get(fileId) ?? [];
+    const fullyManaged = fileShares.every((share) => {
       const shareManaged = managedByOrgForDelete.get(share.org_id) ?? [];
       return shareManaged === "all" || (share.folder_id !== null && shareManaged.includes(share.folder_id));
     });
+    // The owner can delete as long as every org it's shared with is fully managed by them (or they manage it
+    // themselves). A non-owner needs to manage every one of those shares too -- deleting removes the file
+    // everywhere, so a manager of just one of several orgs it's shared with shouldn't be able to unilaterally
+    // pull it out from under the others.
+    return ownerId === requestingUserId ? fullyManaged : fullyManaged && fileShares.length > 0;
   }
 
   const canManageCurrentFolder =
@@ -357,9 +359,7 @@ export async function getOrgBrowseView(
       fileCount: fileCountByFolder.get(folder.id) ?? 0,
       subfolderCount: subfolderCountByParent.get(folder.id) ?? 0,
     })),
-    files: (fileRows ?? []).map((row) =>
-      toDisplayDocument(row, canDeleteFile(row.id, row.owner.id), row.owner.id === requestingUserId),
-    ),
+    files: (fileRows ?? []).map((row) => toDisplayDocument(row, canDeleteFile(row.id, row.owner.id), true)),
   };
 }
 

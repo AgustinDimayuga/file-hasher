@@ -19,6 +19,13 @@ export function OrgBrowseView({ view, highlightId }: { view: OrgBrowseViewData; 
       <div className="flex items-center justify-between">
         <nav className="flex flex-wrap items-center gap-1 text-sm">
           <Link
+            href="/dashboard/organizations"
+            className="text-zinc-500 hover:underline dark:text-zinc-400"
+          >
+            Organizations
+          </Link>
+          <ChevronRight className="h-3.5 w-3.5 text-zinc-400" />
+          <Link
             href={`/dashboard/organizations/${view.orgId}`}
             className="font-semibold text-zinc-900 hover:underline dark:text-zinc-100"
           >
