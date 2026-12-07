@@ -2,18 +2,24 @@
 
 import { createContext, useContext, useState, type ReactNode } from "react";
 
+export function uploadDestinationKey(orgId: string | null, folderId: string | null): string {
+  return orgId ? `${orgId}::${folderId ?? "root"}` : "my-files";
+}
+
+export type PendingUpload = { fileName: string; destinationKey: string };
+
 type UploadProgressContextValue = {
-  pendingFileName: string | null;
-  setPendingFileName: (name: string | null) => void;
+  pendingUpload: PendingUpload | null;
+  setPendingUpload: (pending: PendingUpload | null) => void;
 };
 
 const UploadProgressContext = createContext<UploadProgressContextValue | null>(null);
 
 export function UploadProgressProvider({ children }: { children: ReactNode }) {
-  const [pendingFileName, setPendingFileName] = useState<string | null>(null);
+  const [pendingUpload, setPendingUpload] = useState<PendingUpload | null>(null);
 
   return (
-    <UploadProgressContext.Provider value={{ pendingFileName, setPendingFileName }}>
+    <UploadProgressContext.Provider value={{ pendingUpload, setPendingUpload }}>
       {children}
     </UploadProgressContext.Provider>
   );

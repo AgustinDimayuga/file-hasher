@@ -1,6 +1,7 @@
 import { redirect } from "next/navigation";
 import { Sidebar } from "@/components/dashboard/sidebar";
 import { UploadProgressProvider } from "@/components/dashboard/upload-progress-context";
+import { GlobalUploadOverlay } from "@/components/dashboard/global-upload-overlay";
 import { getCurrentUser } from "@/lib/auth/current-user";
 import { getNavCounts } from "@/lib/data/documents";
 import { getOrganizationsForUser, getPendingInvitesForUser } from "@/lib/data/organizations";
@@ -47,6 +48,7 @@ export default async function DashboardLayout({ children }: LayoutProps<"/dashbo
         />
         <div className="flex flex-1 flex-col overflow-y-auto">{children}</div>
       </div>
+      <GlobalUploadOverlay />
     </UploadProgressProvider>
   );
 }

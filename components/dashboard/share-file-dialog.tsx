@@ -198,18 +198,21 @@ export function ShareFileDialog({
                 )}
                 {state.orgs.map((org) => {
                   const isLocked = org.alreadyShared && !org.canManage;
+                  const isPending = pendingOrgId === org.id;
                   return (
                     <div
                       key={org.id}
                       className={`flex items-center justify-between text-sm transition-opacity ${
-                        pendingOrgId === org.id ? "pointer-events-none opacity-40" : ""
+                        isPending ? "opacity-60" : ""
                       }`}
                     >
                       <span className="flex items-center gap-2">
                         <Building2 className="h-3.5 w-3.5 text-zinc-400" />
                         {org.name}
                       </span>
-                      {isLocked ? (
+                      {isPending ? (
+                        <Loader2 className="h-4 w-4 animate-spin text-indigo-500" />
+                      ) : isLocked ? (
                         <span
                           title="Only someone who manages this folder can unshare it"
                           className="flex items-center gap-1 text-xs text-zinc-400"

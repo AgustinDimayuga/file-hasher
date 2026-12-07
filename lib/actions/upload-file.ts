@@ -6,6 +6,7 @@ import { redirect } from "next/navigation";
 import { createSupabaseServerClient } from "@/lib/supabase/server";
 import { getCurrentUser } from "@/lib/auth/current-user";
 import { canAccessFolder, getUserRoleInOrg } from "@/lib/data/organizations";
+import { logAuditEvent } from "@/lib/data/audit-log";
 
 const BUCKET = "secure-files";
 
@@ -64,17 +65,33 @@ export async function uploadFile(formData: FormData) {
     throw new Error(insertError?.message ?? "Failed to record uploaded file");
   }
 
-  await supabase.from("audit_log").insert({
-    event_type: "upload",
-    user_id: user.id,
-    file_id: fileRow.id,
-    detail: { original_name: file.name, size_bytes: file.size },
+  await logAuditEvent({
+    eventType: "upload",
+    actorId: user.id,
+    fileId: fileRow.id,
+    detail: { actorName: user.full_name, actorEmail: user.email, fileName: file.name, sizeBytes: file.size },
   });
 
   if (orgId) {
     await supabase
       .from("organization_shared_files")
       .insert({ org_id: orgId, file_id: fileRow.id, shared_by: user.id, folder_id: folderId });
+
+    let folderName: string | undefined;
+    if (folderId) {
+      const { data: folder } = await supabase.from("organization_folders").select("name").eq("id", folderId).maybeSingle();
+      folderName = folder?.name;
+    }
+
+    await logAuditEvent({
+      eventType: "org_file_shared",
+      actorId: user.id,
+      fileId: fileRow.id,
+      orgId,
+      folderId,
+      detail: { actorName: user.full_name, actorEmail: user.email, fileName: file.name, folderName },
+    });
+
     revalidatePath(`/dashboard/organizations/${orgId}`, "layout");
   }
 

@@ -3,7 +3,7 @@
 import { useState } from "react";
 import { useRouter } from "next/navigation";
 import Link from "next/link";
-import { FolderOpen, LogOut, Trash2 } from "lucide-react";
+import { FolderOpen, LogOut, ScrollText, Trash2 } from "lucide-react";
 import type { OrganizationDetail } from "@/lib/data/organizations";
 import { deleteOrganization, leaveOrganization } from "@/lib/actions/organizations";
 import { ConfirmDialog } from "@/components/dashboard/confirm-dialog";
@@ -64,6 +64,15 @@ export function OrganizationDetailView({ organization }: { organization: Organiz
             <FolderOpen className="h-3.5 w-3.5" />
             Browse
           </Link>
+          {organization.canManageAllFolders && (
+            <Link
+              href={`/dashboard/organizations/${organization.id}/logs`}
+              className="flex items-center gap-2 rounded-lg border border-zinc-200 px-3 py-1.5 text-sm text-zinc-600 hover:bg-zinc-100 dark:border-zinc-800 dark:text-zinc-300 dark:hover:bg-zinc-800"
+            >
+              <ScrollText className="h-3.5 w-3.5" />
+              Logs
+            </Link>
+          )}
           {organization.isCurrentUserOwner ? (
             <button
               onClick={() => setConfirmingDelete(true)}

@@ -5,10 +5,14 @@ import Link from "next/link";
 import { ChevronRight, FileText, Folder, Plus, Settings, ShieldCheck } from "lucide-react";
 import type { OrgBrowseView as OrgBrowseViewData } from "@/lib/data/organizations";
 import { DocumentsTable } from "@/components/dashboard/documents-table";
+import { uploadDestinationKey, useUploadProgress } from "@/components/dashboard/upload-progress-context";
 import { CreateFolderDialog } from "./create-folder-dialog";
 
-export function OrgBrowseView({ view }: { view: OrgBrowseViewData }) {
+export function OrgBrowseView({ view, highlightId }: { view: OrgBrowseViewData; highlightId?: string }) {
   const [creatingFolder, setCreatingFolder] = useState(false);
+  const { pendingUpload } = useUploadProgress();
+  const thisDestinationKey = uploadDestinationKey(view.orgId, view.currentFolderId);
+  const hasPendingUploadHere = pendingUpload?.destinationKey === thisDestinationKey;
 
   return (
     <div>
@@ -85,14 +89,14 @@ export function OrgBrowseView({ view }: { view: OrgBrowseViewData }) {
       )}
 
       <div className="mt-8">
-        {view.folders.length === 0 && view.files.length === 0 ? (
+        {view.folders.length === 0 && view.files.length === 0 && !hasPendingUploadHere ? (
           <p className="text-sm text-zinc-500">
             {view.currentFolderId
               ? "This folder is empty."
               : "Nothing shared with this organization yet. Share a file from your dashboard's “Share” menu, or upload directly into this org."}
           </p>
         ) : (
-          view.files.length > 0 && (
+          (view.files.length > 0 || hasPendingUploadHere) && (
             <DocumentsTable
               documents={view.files}
               hideShare={!view.canManageCurrentFolder}
@@ -103,6 +107,8 @@ export function OrgBrowseView({ view }: { view: OrgBrowseViewData }) {
                     : `/dashboard/organizations/${view.orgId}/manage`
                   : undefined
               }
+              destinationKey={thisDestinationKey}
+              highlightId={highlightId}
             />
           )
         )}

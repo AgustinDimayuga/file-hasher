@@ -95,12 +95,12 @@ async function computeCanDeleteMap(fileIds: string[], userId: string): Promise<M
 export async function getMyFiles(userId: string): Promise<DashboardDocument[]> {
   const rows = sortByCreatedAtDesc(await getMyFileRows(userId));
   const canDeleteMap = await computeCanDeleteMap(rows.map((r) => r.id), userId);
-  return rows.map((row) => toDisplayDocument(row, canDeleteMap.get(row.id) ?? true));
+  return rows.map((row) => toDisplayDocument(row, canDeleteMap.get(row.id) ?? true, true));
 }
 
 export async function getSharedWithMe(userId: string): Promise<DashboardDocument[]> {
   const rows = sortByCreatedAtDesc(await getSharedFileRows(userId));
-  return rows.map((row) => toDisplayDocument(row, false));
+  return rows.map((row) => toDisplayDocument(row, false, false));
 }
 
 export async function getVisibleDocuments(userId: string): Promise<DashboardDocument[]> {
@@ -108,7 +108,10 @@ export async function getVisibleDocuments(userId: string): Promise<DashboardDocu
   const canDeleteMap = await computeCanDeleteMap(mine.map((r) => r.id), userId);
   const mineIds = new Set(mine.map((r) => r.id));
   const sorted = sortByCreatedAtDesc([...mine, ...shared]);
-  return sorted.map((row) => toDisplayDocument(row, mineIds.has(row.id) ? canDeleteMap.get(row.id) ?? true : false));
+  return sorted.map((row) => {
+    const isMine = mineIds.has(row.id);
+    return toDisplayDocument(row, isMine ? canDeleteMap.get(row.id) ?? true : false, isMine);
+  });
 }
 
 export async function getNavCounts(userId: string) {

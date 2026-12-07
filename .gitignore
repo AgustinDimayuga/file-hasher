@@ -41,7 +41,7 @@ yarn-error.log*
 next-env.d.ts
 
 # Express / Node runtime logs
-logs
+/logs
 *.log
 pid
 *.pid

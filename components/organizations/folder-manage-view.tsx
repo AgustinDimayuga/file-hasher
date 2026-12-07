@@ -3,7 +3,7 @@
 import { useState, useTransition } from "react";
 import { useRouter } from "next/navigation";
 import Link from "next/link";
-import { ArrowLeft, ChevronDown, ChevronRight, Pencil, Plus, Trash2, X } from "lucide-react";
+import { ArrowLeft, ChevronDown, ChevronRight, Pencil, Plus, ScrollText, Trash2, X } from "lucide-react";
 import type { FolderManageView as FolderManageViewData } from "@/lib/data/organizations";
 import {
   changeMemberRole,
@@ -98,10 +98,21 @@ export function FolderManageView({ view }: { view: FolderManageViewData }) {
         </Link>
       </nav>
 
-      <h1 className="mt-2 text-2xl font-semibold">Manage &quot;{view.folderName}&quot;</h1>
-      <p className="mt-1 text-sm text-zinc-500">
-        Members, roles, and individual file access scoped to this folder and anything nested inside it.
-      </p>
+      <div className="mt-2 flex items-center justify-between">
+        <div>
+          <h1 className="text-2xl font-semibold">Manage &quot;{view.folderName}&quot;</h1>
+          <p className="mt-1 text-sm text-zinc-500">
+            Members, roles, and individual file access scoped to this folder and anything nested inside it.
+          </p>
+        </div>
+        <Link
+          href={`/dashboard/organizations/${view.orgId}/folders/${view.folderId}/logs`}
+          className="flex items-center gap-2 rounded-lg border border-zinc-200 px-3 py-1.5 text-sm text-zinc-600 hover:bg-zinc-100 dark:border-zinc-800 dark:text-zinc-300 dark:hover:bg-zinc-800"
+        >
+          <ScrollText className="h-3.5 w-3.5" />
+          Logs
+        </Link>
+      </div>
 
       {error && (
         <div className="mt-3 rounded-lg bg-red-50 px-3 py-2 text-sm text-red-600 dark:bg-red-950 dark:text-red-400">

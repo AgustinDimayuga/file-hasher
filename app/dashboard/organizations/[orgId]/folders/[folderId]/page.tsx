@@ -6,10 +6,13 @@ import { OrgBrowseView } from "@/components/organizations/org-browse-view";
 
 export default async function OrganizationBrowseFolderPage({
   params,
+  searchParams,
 }: {
   params: Promise<{ orgId: string; folderId: string }>;
+  searchParams: Promise<{ highlight?: string }>;
 }) {
   const { orgId, folderId } = await params;
+  const { highlight } = await searchParams;
   const user = await getCurrentUser();
   if (!user) redirect("/");
 
@@ -20,7 +23,7 @@ export default async function OrganizationBrowseFolderPage({
     <>
       <TopBar />
       <main className="flex-1 px-8 py-6">
-        <OrgBrowseView view={view} />
+        <OrgBrowseView view={view} highlightId={highlight} />
       </main>
     </>
   );

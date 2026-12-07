@@ -5,6 +5,7 @@ import { createSupabaseServerClient } from "@/lib/supabase/server";
 import { getCurrentUser } from "@/lib/auth/current-user";
 import { canManageRoleTarget, getManagedFolderIds, getUserRoleInOrg } from "@/lib/data/organizations";
 import { canUserAccessFile } from "@/lib/data/file-access";
+import { logAuditEvent } from "@/lib/data/audit-log";
 
 export type ActionResult = { success: true } | { success: false; error: string };
 export type CreateOrgResult = { success: true; id: string } | { success: false; error: string };
@@ -79,6 +80,13 @@ export async function createOrganization(formData: FormData): Promise<CreateOrgR
 
   if (error || !data) return { success: false, error: "Could not create organization." };
 
+  await logAuditEvent({
+    eventType: "org_created",
+    actorId: user.id,
+    orgId: data.id,
+    detail: { actorName: user.full_name, actorEmail: user.email, orgName: name },
+  });
+
   revalidateDashboard();
   return { success: true, id: data.id };
 }
@@ -91,8 +99,17 @@ export async function deleteOrganization(orgId: string): Promise<ActionResult> {
   if (access !== "owner") return { success: false, error: NOT_ALLOWED_ERROR };
 
   const supabase = createSupabaseServerClient();
+  const { data: org } = await supabase.from("organizations").select("name").eq("id", orgId).maybeSingle();
+
   const { error } = await supabase.from("organizations").delete().eq("id", orgId);
   if (error) return { success: false, error: "Could not delete organization." };
+
+  await logAuditEvent({
+    eventType: "org_deleted",
+    actorId: user.id,
+    orgId: null,
+    detail: { actorName: user.full_name, actorEmail: user.email, orgName: org?.name },
+  });
 
   revalidateDashboard();
   return { success: true };
@@ -132,14 +149,24 @@ export async function createFolder(orgId: string, formData: FormData): Promise<A
     if (!parent) return { success: false, error: "That parent folder doesn't belong to this organization." };
   }
 
-  const { error } = await supabase
+  const { data: insertedFolder, error } = await supabase
     .from("organization_folders")
-    .insert({ org_id: orgId, name, parent_folder_id: parentFolderId });
+    .insert({ org_id: orgId, name, parent_folder_id: parentFolderId })
+    .select("id")
+    .single();
 
-  if (error) {
+  if (error || !insertedFolder) {
     if (isUniqueViolation(error)) return { success: false, error: "A folder with that name already exists here." };
     return { success: false, error: "Could not create folder." };
   }
+
+  await logAuditEvent({
+    eventType: "folder_created",
+    actorId: user.id,
+    orgId,
+    folderId: insertedFolder.id,
+    detail: { actorName: user.full_name, actorEmail: user.email, folderName: name },
+  });
 
   revalidateDashboard();
   return { success: true };
@@ -152,7 +179,7 @@ export async function deleteFolder(folderId: string): Promise<ActionResult> {
   const supabase = createSupabaseServerClient();
   const { data: folder } = await supabase
     .from("organization_folders")
-    .select("org_id")
+    .select("org_id, name")
     .eq("id", folderId)
     .maybeSingle();
   if (!folder) return { success: false, error: NOT_FOUND_ERROR };
@@ -164,6 +191,14 @@ export async function deleteFolder(folderId: string): Promise<ActionResult> {
 
   const { error } = await supabase.from("organization_folders").delete().eq("id", folderId);
   if (error) return { success: false, error: "Could not delete folder." };
+
+  await logAuditEvent({
+    eventType: "folder_deleted",
+    actorId: user.id,
+    orgId: folder.org_id,
+    folderId: null,
+    detail: { actorName: user.full_name, actorEmail: user.email, folderName: folder.name },
+  });
 
   revalidateDashboard();
   return { success: true };
@@ -214,6 +249,13 @@ export async function createRole(orgId: string, formData: FormData): Promise<Act
       return { success: false, error: "Could not assign folders to role." };
     }
   }
+
+  await logAuditEvent({
+    eventType: "org_role_created",
+    actorId: user.id,
+    orgId,
+    detail: { actorName: user.full_name, actorEmail: user.email, roleName: name, folderIds: grants.folderIds },
+  });
 
   revalidateDashboard();
   return { success: true };
@@ -268,6 +310,13 @@ export async function updateRole(roleId: string, formData: FormData): Promise<Ac
     );
   }
 
+  await logAuditEvent({
+    eventType: "org_role_updated",
+    actorId: user.id,
+    orgId: role.org_id,
+    detail: { actorName: user.full_name, actorEmail: user.email, roleName: name, folderIds: grants.folderIds },
+  });
+
   revalidateDashboard();
   return { success: true };
 }
@@ -279,7 +328,7 @@ export async function deleteRole(roleId: string): Promise<ActionResult> {
   const supabase = createSupabaseServerClient();
   const { data: role } = await supabase
     .from("organization_roles")
-    .select("org_id")
+    .select("org_id, name")
     .eq("id", roleId)
     .maybeSingle();
   if (!role) return { success: false, error: NOT_FOUND_ERROR };
@@ -296,8 +345,25 @@ export async function deleteRole(roleId: string): Promise<ActionResult> {
     return { success: false, error: "Reassign members away from this role before deleting it." };
   }
 
+  const { data: roleFolders } = await supabase
+    .from("organization_role_folders")
+    .select("folder_id")
+    .eq("role_id", roleId);
+
   const { error } = await supabase.from("organization_roles").delete().eq("id", roleId);
   if (error) return { success: false, error: "Could not delete role." };
+
+  await logAuditEvent({
+    eventType: "org_role_deleted",
+    actorId: user.id,
+    orgId: role.org_id,
+    detail: {
+      actorName: user.full_name,
+      actorEmail: user.email,
+      roleName: role.name,
+      folderIds: (roleFolders ?? []).map((f) => f.folder_id),
+    },
+  });
 
   revalidateDashboard();
   return { success: true };
@@ -315,7 +381,7 @@ export async function inviteMember(orgId: string, formData: FormData): Promise<A
 
   const { data: role } = await supabase
     .from("organization_roles")
-    .select("id")
+    .select("id, name")
     .eq("id", roleId)
     .eq("org_id", orgId)
     .maybeSingle();
@@ -323,7 +389,11 @@ export async function inviteMember(orgId: string, formData: FormData): Promise<A
 
   if (!(await canManageRoleTarget(orgId, user.id, roleId))) return { success: false, error: NOT_ALLOWED_ERROR };
 
-  const { data: targetUser } = await supabase.from("users").select("id").eq("email", email).maybeSingle();
+  const { data: targetUser } = await supabase
+    .from("users")
+    .select("id, email, full_name")
+    .eq("email", email)
+    .maybeSingle();
   if (!targetUser) return { success: false, error: "No SecureShare account found for that email." };
 
   const { data: existingMember } = await supabase
@@ -343,6 +413,26 @@ export async function inviteMember(orgId: string, formData: FormData): Promise<A
     return { success: false, error: "Could not send invite." };
   }
 
+  const { data: roleFolders } = await supabase
+    .from("organization_role_folders")
+    .select("folder_id")
+    .eq("role_id", roleId);
+
+  await logAuditEvent({
+    eventType: "org_invite_sent",
+    actorId: user.id,
+    targetUserId: targetUser.id,
+    orgId,
+    detail: {
+      actorName: user.full_name,
+      actorEmail: user.email,
+      targetName: targetUser.full_name,
+      targetEmail: targetUser.email,
+      roleName: role.name,
+      folderIds: (roleFolders ?? []).map((f) => f.folder_id),
+    },
+  });
+
   revalidateDashboard();
   return { success: true };
 }
@@ -354,7 +444,7 @@ export async function cancelInvite(orgId: string, inviteId: string): Promise<Act
   const supabase = createSupabaseServerClient();
   const { data: invite } = await supabase
     .from("organization_invites")
-    .select("role_id")
+    .select("role_id, invited_user_id")
     .eq("id", inviteId)
     .eq("org_id", orgId)
     .maybeSingle();
@@ -364,8 +454,29 @@ export async function cancelInvite(orgId: string, inviteId: string): Promise<Act
     return { success: false, error: NOT_ALLOWED_ERROR };
   }
 
+  const [{ data: invitedUser }, { data: role }, { data: roleFolders }] = await Promise.all([
+    supabase.from("users").select("id, email, full_name").eq("id", invite.invited_user_id).maybeSingle(),
+    supabase.from("organization_roles").select("name").eq("id", invite.role_id).maybeSingle(),
+    supabase.from("organization_role_folders").select("folder_id").eq("role_id", invite.role_id),
+  ]);
+
   const { error } = await supabase.from("organization_invites").delete().eq("id", inviteId).eq("org_id", orgId);
   if (error) return { success: false, error: "Could not cancel invite." };
+
+  await logAuditEvent({
+    eventType: "org_invite_cancelled",
+    actorId: user.id,
+    targetUserId: invite.invited_user_id,
+    orgId,
+    detail: {
+      actorName: user.full_name,
+      actorEmail: user.email,
+      targetName: invitedUser?.full_name,
+      targetEmail: invitedUser?.email,
+      roleName: role?.name,
+      folderIds: (roleFolders ?? []).map((f) => f.folder_id),
+    },
+  });
 
   revalidateDashboard();
   return { success: true };
@@ -392,6 +503,23 @@ export async function acceptInvite(inviteId: string): Promise<ActionResult> {
 
   await supabase.from("organization_invites").delete().eq("id", inviteId);
 
+  const [{ data: role }, { data: roleFolders }] = await Promise.all([
+    supabase.from("organization_roles").select("name").eq("id", invite.role_id).maybeSingle(),
+    supabase.from("organization_role_folders").select("folder_id").eq("role_id", invite.role_id),
+  ]);
+
+  await logAuditEvent({
+    eventType: "org_member_added",
+    actorId: user.id,
+    orgId: invite.org_id,
+    detail: {
+      actorName: user.full_name,
+      actorEmail: user.email,
+      roleName: role?.name,
+      folderIds: (roleFolders ?? []).map((f) => f.folder_id),
+    },
+  });
+
   revalidateDashboard();
   return { success: true };
 }
@@ -403,13 +531,20 @@ export async function declineInvite(inviteId: string): Promise<ActionResult> {
   const supabase = createSupabaseServerClient();
   const { data: invite } = await supabase
     .from("organization_invites")
-    .select("invited_user_id")
+    .select("invited_user_id, org_id")
     .eq("id", inviteId)
     .maybeSingle();
   if (!invite || invite.invited_user_id !== user.id) return { success: false, error: NOT_FOUND_ERROR };
 
   const { error } = await supabase.from("organization_invites").delete().eq("id", inviteId);
   if (error) return { success: false, error: "Could not decline invite." };
+
+  await logAuditEvent({
+    eventType: "org_invite_declined",
+    actorId: user.id,
+    orgId: invite.org_id,
+    detail: { actorName: user.full_name, actorEmail: user.email },
+  });
 
   revalidateDashboard();
   return { success: true };
@@ -437,8 +572,23 @@ export async function leaveOrganization(orgId: string): Promise<ActionResult> {
     await supabase.from("file_permissions").delete().eq("user_id", user.id).in("file_id", fileIds);
   }
 
+  const roleFolderIds =
+    access.roleId &&
+    (await supabase.from("organization_role_folders").select("folder_id").eq("role_id", access.roleId)).data;
+
   const { error } = await supabase.from("organization_members").delete().eq("org_id", orgId).eq("user_id", user.id);
   if (error) return { success: false, error: "Could not leave organization." };
+
+  await logAuditEvent({
+    eventType: "org_member_left",
+    actorId: user.id,
+    orgId,
+    detail: {
+      actorName: user.full_name,
+      actorEmail: user.email,
+      folderIds: (roleFolderIds || []).map((f) => f.folder_id),
+    },
+  });
 
   revalidateDashboard();
   return { success: true };
@@ -451,7 +601,7 @@ export async function removeMember(orgId: string, memberId: string): Promise<Act
   const supabase = createSupabaseServerClient();
   const { data: member } = await supabase
     .from("organization_members")
-    .select("role_id")
+    .select("role_id, user_id")
     .eq("id", memberId)
     .eq("org_id", orgId)
     .maybeSingle();
@@ -461,6 +611,11 @@ export async function removeMember(orgId: string, memberId: string): Promise<Act
     return { success: false, error: NOT_ALLOWED_ERROR };
   }
 
+  const [{ data: targetUser }, { data: roleFolders }] = await Promise.all([
+    supabase.from("users").select("email, full_name").eq("id", member.user_id).maybeSingle(),
+    supabase.from("organization_role_folders").select("folder_id").eq("role_id", member.role_id),
+  ]);
+
   const { error } = await supabase
     .from("organization_members")
     .delete()
@@ -468,6 +623,20 @@ export async function removeMember(orgId: string, memberId: string): Promise<Act
     .eq("org_id", orgId);
 
   if (error) return { success: false, error: "Could not remove member." };
+
+  await logAuditEvent({
+    eventType: "org_member_removed",
+    actorId: user.id,
+    targetUserId: member.user_id,
+    orgId,
+    detail: {
+      actorName: user.full_name,
+      actorEmail: user.email,
+      targetName: targetUser?.full_name,
+      targetEmail: targetUser?.email,
+      folderIds: (roleFolders ?? []).map((f) => f.folder_id),
+    },
+  });
 
   revalidateDashboard();
   return { success: true };
@@ -485,7 +654,7 @@ export async function changeMemberRole(
 
   const { data: member } = await supabase
     .from("organization_members")
-    .select("role_id")
+    .select("role_id, user_id")
     .eq("id", memberId)
     .eq("org_id", orgId)
     .maybeSingle();
@@ -493,7 +662,7 @@ export async function changeMemberRole(
 
   const { data: role } = await supabase
     .from("organization_roles")
-    .select("id")
+    .select("id, name")
     .eq("id", newRoleId)
     .eq("org_id", orgId)
     .maybeSingle();
@@ -505,6 +674,14 @@ export async function changeMemberRole(
   ]);
   if (!canManageCurrent || !canManageNew) return { success: false, error: NOT_ALLOWED_ERROR };
 
+  const [{ data: targetUser }, { data: oldRole }, { data: oldRoleFolders }, { data: newRoleFolders }] =
+    await Promise.all([
+      supabase.from("users").select("email, full_name").eq("id", member.user_id).maybeSingle(),
+      supabase.from("organization_roles").select("name").eq("id", member.role_id).maybeSingle(),
+      supabase.from("organization_role_folders").select("folder_id").eq("role_id", member.role_id),
+      supabase.from("organization_role_folders").select("folder_id").eq("role_id", newRoleId),
+    ]);
+
   const { error } = await supabase
     .from("organization_members")
     .update({ role_id: newRoleId })
@@ -512,6 +689,25 @@ export async function changeMemberRole(
     .eq("org_id", orgId);
 
   if (error) return { success: false, error: "Could not change member's role." };
+
+  await logAuditEvent({
+    eventType: "org_member_role_changed",
+    actorId: user.id,
+    targetUserId: member.user_id,
+    orgId,
+    detail: {
+      actorName: user.full_name,
+      actorEmail: user.email,
+      targetName: targetUser?.full_name,
+      targetEmail: targetUser?.email,
+      oldRoleName: oldRole?.name,
+      newRoleName: role.name,
+      folderIds: [
+        ...(oldRoleFolders ?? []).map((f) => f.folder_id),
+        ...(newRoleFolders ?? []).map((f) => f.folder_id),
+      ],
+    },
+  });
 
   revalidateDashboard();
   return { success: true };
@@ -523,7 +719,7 @@ export async function shareFileToOrg(orgId: string, fileId: string): Promise<Act
 
   const supabase = createSupabaseServerClient();
 
-  const { data: file } = await supabase.from("files").select("owner_id").eq("id", fileId).maybeSingle();
+  const { data: file } = await supabase.from("files").select("owner_id, original_name").eq("id", fileId).maybeSingle();
   if (!file) return { success: false, error: NOT_FOUND_ERROR };
   if (file.owner_id !== user.id) return { success: false, error: "Only the file owner can share it." };
 
@@ -538,6 +734,15 @@ export async function shareFileToOrg(orgId: string, fileId: string): Promise<Act
     if (isUniqueViolation(error)) return { success: false, error: "This file is already shared with that organization." };
     return { success: false, error: "Could not share file." };
   }
+
+  await logAuditEvent({
+    eventType: "org_file_shared",
+    actorId: user.id,
+    fileId,
+    orgId,
+    folderId: null,
+    detail: { actorName: user.full_name, actorEmail: user.email, fileName: file.original_name },
+  });
 
   revalidateDashboard();
   return { success: true };
@@ -567,6 +772,8 @@ export async function unshareFileFromOrg(orgId: string, fileId: string): Promise
     };
   }
 
+  const { data: file } = await supabase.from("files").select("original_name").eq("id", fileId).maybeSingle();
+
   const { data: roles } = await supabase.from("organization_roles").select("id").eq("org_id", orgId);
   const roleIds = (roles ?? []).map((r) => r.id);
 
@@ -581,6 +788,15 @@ export async function unshareFileFromOrg(orgId: string, fileId: string): Promise
     .eq("file_id", fileId);
 
   if (error) return { success: false, error: "Could not unshare file." };
+
+  await logAuditEvent({
+    eventType: "org_file_unshared",
+    actorId: user.id,
+    fileId,
+    orgId,
+    folderId: sharedFile.folder_id,
+    detail: { actorName: user.full_name, actorEmail: user.email, fileName: file?.original_name },
+  });
 
   revalidateDashboard();
   return { success: true };
@@ -613,15 +829,19 @@ export async function setFileFolder(
     }
   }
 
+  let newFolderName: string | null = null;
   if (folderId) {
     const { data: folder } = await supabase
       .from("organization_folders")
-      .select("id")
+      .select("id, name")
       .eq("id", folderId)
       .eq("org_id", orgId)
       .maybeSingle();
     if (!folder) return { success: false, error: "That folder doesn't belong to this organization." };
+    newFolderName = folder.name;
   }
+
+  const { data: file } = await supabase.from("files").select("original_name").eq("id", fileId).maybeSingle();
 
   const { error } = await supabase
     .from("organization_shared_files")
@@ -630,6 +850,20 @@ export async function setFileFolder(
     .eq("file_id", fileId);
 
   if (error) return { success: false, error: "Could not move file." };
+
+  await logAuditEvent({
+    eventType: "org_file_moved",
+    actorId: user.id,
+    fileId,
+    orgId,
+    folderId,
+    detail: {
+      actorName: user.full_name,
+      actorEmail: user.email,
+      fileName: file?.original_name,
+      folderName: newFolderName ?? undefined,
+    },
+  });
 
   revalidateDashboard();
   return { success: true };
@@ -647,7 +881,7 @@ export async function setRoleFileAccess(
 
   const { data: role } = await supabase
     .from("organization_roles")
-    .select("org_id")
+    .select("org_id, name")
     .eq("id", roleId)
     .maybeSingle();
   if (!role) return { success: false, error: NOT_FOUND_ERROR };
@@ -655,14 +889,18 @@ export async function setRoleFileAccess(
   const access = await getUserRoleInOrg(role.org_id, user.id);
   if (access !== "owner") return { success: false, error: NOT_ALLOWED_ERROR };
 
-  if (grant) {
-    const { data: sharedFile } = await supabase
+  const [{ data: file }, { data: sharedFileRow }] = await Promise.all([
+    supabase.from("files").select("original_name").eq("id", fileId).maybeSingle(),
+    supabase
       .from("organization_shared_files")
-      .select("id")
+      .select("folder_id")
       .eq("org_id", role.org_id)
       .eq("file_id", fileId)
-      .maybeSingle();
-    if (!sharedFile) return { success: false, error: "Share this file with the organization first." };
+      .maybeSingle(),
+  ]);
+
+  if (grant) {
+    if (!sharedFileRow) return { success: false, error: "Share this file with the organization first." };
 
     const { error } = await supabase.from("organization_role_files").insert({ role_id: roleId, file_id: fileId });
     if (error && !isUniqueViolation(error)) return { success: false, error: "Could not grant access." };
@@ -674,6 +912,15 @@ export async function setRoleFileAccess(
       .eq("file_id", fileId);
     if (error) return { success: false, error: "Could not revoke access." };
   }
+
+  await logAuditEvent({
+    eventType: grant ? "org_role_access_granted" : "org_role_access_revoked",
+    actorId: user.id,
+    fileId,
+    orgId: role.org_id,
+    folderId: sharedFileRow?.folder_id ?? null,
+    detail: { actorName: user.full_name, actorEmail: user.email, roleName: role.name, fileName: file?.original_name },
+  });
 
   revalidateDashboard();
   return { success: true };
@@ -713,6 +960,28 @@ export async function grantFileException(
     return { success: false, error: "Could not grant access." };
   }
 
+  const [{ data: file }, { data: targetUser }, { data: sharedFileRow }] = await Promise.all([
+    supabase.from("files").select("original_name").eq("id", fileId).maybeSingle(),
+    supabase.from("users").select("email, full_name").eq("id", member.user_id).maybeSingle(),
+    supabase.from("organization_shared_files").select("folder_id").eq("org_id", orgId).eq("file_id", fileId).maybeSingle(),
+  ]);
+
+  await logAuditEvent({
+    eventType: "file_exception_granted",
+    actorId: user.id,
+    targetUserId: member.user_id,
+    fileId,
+    orgId,
+    folderId: sharedFileRow?.folder_id ?? null,
+    detail: {
+      actorName: user.full_name,
+      actorEmail: user.email,
+      targetName: targetUser?.full_name,
+      targetEmail: targetUser?.email,
+      fileName: file?.original_name,
+    },
+  });
+
   revalidateDashboard();
   return { success: true };
 }
@@ -746,6 +1015,28 @@ export async function revokeFileException(
     .eq("user_id", member.user_id);
 
   if (error) return { success: false, error: "Could not revoke access." };
+
+  const [{ data: file }, { data: targetUser }, { data: sharedFileRow }] = await Promise.all([
+    supabase.from("files").select("original_name").eq("id", fileId).maybeSingle(),
+    supabase.from("users").select("email, full_name").eq("id", member.user_id).maybeSingle(),
+    supabase.from("organization_shared_files").select("folder_id").eq("org_id", orgId).eq("file_id", fileId).maybeSingle(),
+  ]);
+
+  await logAuditEvent({
+    eventType: "file_exception_revoked",
+    actorId: user.id,
+    targetUserId: member.user_id,
+    fileId,
+    orgId,
+    folderId: sharedFileRow?.folder_id ?? null,
+    detail: {
+      actorName: user.full_name,
+      actorEmail: user.email,
+      targetName: targetUser?.full_name,
+      targetEmail: targetUser?.email,
+      fileName: file?.original_name,
+    },
+  });
 
   revalidateDashboard();
   return { success: true };

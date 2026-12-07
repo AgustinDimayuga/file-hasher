@@ -7,7 +7,9 @@ import { Download, Loader2, MoreVertical, RefreshCw, Share2, ShieldCheck, Trash2
 import { DownloadProgressModal, type DownloadStage } from "./download-progress-modal";
 import { ConfirmDialog } from "./confirm-dialog";
 import { ShareFileDialog } from "./share-file-dialog";
+import { UpdateFileDialog } from "./update-file-dialog";
 import { deleteFile } from "@/lib/actions/delete-file";
+import { updateFile } from "@/lib/actions/update-file";
 
 function delay(ms: number) {
   return new Promise((resolve) => setTimeout(resolve, ms));
@@ -19,6 +21,7 @@ export function RowActions({
   hideShare,
   manageHref,
   hideDelete,
+  hideUpdate,
   onDeletingChange,
 }: {
   documentId: string;
@@ -26,6 +29,7 @@ export function RowActions({
   hideShare?: boolean;
   manageHref?: string;
   hideDelete?: boolean;
+  hideUpdate?: boolean;
   onDeletingChange?: (deleting: boolean) => void;
 }) {
   const router = useRouter();
@@ -35,6 +39,9 @@ export function RowActions({
   const [confirmingDelete, setConfirmingDelete] = useState(false);
   const [deleting, setDeleting] = useState(false);
   const [sharing, setSharing] = useState(false);
+  const [updating, setUpdating] = useState(false);
+  const [replacing, setReplacing] = useState(false);
+  const [updateError, setUpdateError] = useState<string | null>(null);
   const [, startTransition] = useTransition();
   const ref = useRef<HTMLDivElement>(null);
 
@@ -87,6 +94,28 @@ export function RowActions({
     }
   }
 
+  async function handleUpdateSubmit(file: File) {
+    setReplacing(true);
+    setUpdateError(null);
+
+    const formData = new FormData();
+    formData.set("file", file);
+
+    const result = await updateFile(documentId, formData);
+
+    if (!result.success) {
+      setReplacing(false);
+      setUpdateError(result.error);
+      return;
+    }
+
+    setReplacing(false);
+    setUpdating(false);
+    startTransition(() => {
+      router.refresh();
+    });
+  }
+
   async function handleConfirmDelete() {
     setConfirmingDelete(false);
     setDeleting(true);
@@ -125,10 +154,19 @@ export function RowActions({
             <Download className="h-3.5 w-3.5" />
             Download
           </button>
-          <button onClick={() => setOpen(false)} className={itemClassName}>
-            <RefreshCw className="h-3.5 w-3.5" />
-            Update
-          </button>
+          {!hideUpdate && (
+            <button
+              onClick={() => {
+                setOpen(false);
+                setUpdateError(null);
+                setUpdating(true);
+              }}
+              className={itemClassName}
+            >
+              <RefreshCw className="h-3.5 w-3.5" />
+              Update
+            </button>
+          )}
           {manageHref ? (
             <Link href={manageHref} onClick={() => setOpen(false)} className={itemClassName}>
               <ShieldCheck className="h-3.5 w-3.5" />
@@ -174,6 +212,16 @@ export function RowActions({
 
       {sharing && (
         <ShareFileDialog fileId={documentId} fileName={fileName} onClose={() => setSharing(false)} />
+      )}
+
+      {updating && (
+        <UpdateFileDialog
+          fileName={fileName}
+          submitting={replacing}
+          error={updateError}
+          onSubmit={handleUpdateSubmit}
+          onClose={() => setUpdating(false)}
+        />
       )}
 
       {confirmingDelete && (

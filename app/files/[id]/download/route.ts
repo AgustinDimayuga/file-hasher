@@ -3,6 +3,7 @@ import { NextResponse } from "next/server";
 import { createSupabaseServerClient } from "@/lib/supabase/server";
 import { getCurrentUser } from "@/lib/auth/current-user";
 import { canUserAccessFile } from "@/lib/data/file-access";
+import { logAuditEvent } from "@/lib/data/audit-log";
 
 const BUCKET = "secure-files";
 
@@ -28,6 +29,12 @@ export async function GET(_request: Request, { params }: { params: Promise<{ id:
 
   const hasAccess = await canUserAccessFile(user.id, id);
   if (!hasAccess) {
+    await logAuditEvent({
+      eventType: "download_denied",
+      actorId: user.id,
+      fileId: id,
+      detail: { actorName: user.full_name, actorEmail: user.email, fileName: file.original_name },
+    });
     return NextResponse.json({ error: "Forbidden" }, { status: 403 });
   }
 
@@ -43,8 +50,21 @@ export async function GET(_request: Request, { params }: { params: Promise<{ id:
   const actualHash = createHash("sha256").update(buffer).digest("hex");
 
   if (actualHash !== file.sha256_hash) {
+    await logAuditEvent({
+      eventType: "integrity_failure",
+      actorId: user.id,
+      fileId: id,
+      detail: { actorName: user.full_name, actorEmail: user.email, fileName: file.original_name },
+    });
     return NextResponse.json({ error: "Integrity check failed" }, { status: 409 });
   }
+
+  await logAuditEvent({
+    eventType: "download",
+    actorId: user.id,
+    fileId: id,
+    detail: { actorName: user.full_name, actorEmail: user.email, fileName: file.original_name },
+  });
 
   return new Response(buffer, {
     headers: {

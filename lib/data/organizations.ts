@@ -298,7 +298,12 @@ export async function getOrgBrowseView(
 
   const { data: fileRows } =
     visibleFileIdsAtThisLevel.length > 0
-      ? await supabase.from("files").select(FILE_SELECT).in("id", visibleFileIdsAtThisLevel).overrideTypes<FileRow[]>()
+      ? await supabase
+          .from("files")
+          .select(FILE_SELECT)
+          .in("id", visibleFileIdsAtThisLevel)
+          .order("created_at", { ascending: false })
+          .overrideTypes<FileRow[]>()
       : { data: [] as FileRow[] };
 
   const ownFileIds = (fileRows ?? [])
@@ -353,7 +358,9 @@ export async function getOrgBrowseView(
       fileCount: fileCountByFolder.get(folder.id) ?? 0,
       subfolderCount: subfolderCountByParent.get(folder.id) ?? 0,
     })),
-    files: (fileRows ?? []).map((row) => toDisplayDocument(row, canDeleteFile(row.id, row.owner.id))),
+    files: (fileRows ?? []).map((row) =>
+      toDisplayDocument(row, canDeleteFile(row.id, row.owner.id), row.owner.id === requestingUserId),
+    ),
   };
 }
 

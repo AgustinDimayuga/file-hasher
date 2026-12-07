@@ -4,6 +4,7 @@ import { revalidatePath } from "next/cache";
 import { createSupabaseServerClient } from "@/lib/supabase/server";
 import { getCurrentUser } from "@/lib/auth/current-user";
 import { getManagedFolderIds } from "@/lib/data/organizations";
+import { logAuditEvent } from "@/lib/data/audit-log";
 
 const BUCKET = "secure-files";
 
@@ -19,7 +20,7 @@ export async function deleteFile(fileId: string): Promise<DeleteFileResult> {
 
   const { data: file, error: fetchError } = await supabase
     .from("files")
-    .select("id, owner_id, storage_path")
+    .select("id, owner_id, storage_path, original_name")
     .eq("id", fileId)
     .maybeSingle();
 
@@ -56,6 +57,13 @@ export async function deleteFile(fileId: string): Promise<DeleteFileResult> {
   if (deleteError) {
     return { success: false, error: "Failed to delete file record." };
   }
+
+  await logAuditEvent({
+    eventType: "file_deleted",
+    actorId: user.id,
+    fileId: null,
+    detail: { actorName: user.full_name, actorEmail: user.email, fileName: file.original_name },
+  });
 
   revalidatePath("/dashboard", "layout");
 

@@ -1,6 +1,6 @@
 "use client";
 
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import type { DashboardDocument } from "./types";
 import { FileIcon } from "./file-icon";
 import { Avatar } from "./avatar";
@@ -12,13 +12,28 @@ export function DocumentsTable({
   documents,
   hideShare,
   manageHref,
+  destinationKey,
+  highlightId,
 }: {
   documents: DashboardDocument[];
   hideShare?: boolean;
   manageHref?: string;
+  destinationKey?: string;
+  highlightId?: string;
 }) {
-  const { pendingFileName } = useUploadProgress();
+  const { pendingUpload } = useUploadProgress();
+  const showPendingRow = Boolean(pendingUpload && destinationKey && pendingUpload.destinationKey === destinationKey);
   const [deletingIds, setDeletingIds] = useState<Set<string>>(new Set());
+  const [flashId, setFlashId] = useState<string | null>(highlightId ?? null);
+
+  useEffect(() => {
+    if (!highlightId) return;
+    setFlashId(highlightId);
+    const el = document.getElementById(`doc-row-${highlightId}`);
+    el?.scrollIntoView({ behavior: "smooth", block: "center" });
+    const timeout = setTimeout(() => setFlashId(null), 2200);
+    return () => clearTimeout(timeout);
+  }, [highlightId]);
 
   function setRowDeleting(id: string, deleting: boolean) {
     setDeletingIds((prev) => {
@@ -44,13 +59,14 @@ export function DocumentsTable({
         </tr>
       </thead>
       <tbody>
-        {pendingFileName && <DocumentRowSkeleton key="pending-upload" />}
+        {showPendingRow && <DocumentRowSkeleton key="pending-upload" />}
         {documents.map((doc) => (
           <tr
             key={doc.id}
-            className={`border-b border-zinc-100 text-sm transition-opacity duration-200 hover:bg-zinc-50 dark:border-zinc-900 dark:hover:bg-zinc-900/50 ${
+            id={`doc-row-${doc.id}`}
+            className={`border-b border-zinc-100 text-sm transition-colors duration-700 hover:bg-zinc-50 dark:border-zinc-900 dark:hover:bg-zinc-900/50 ${
               deletingIds.has(doc.id) ? "pointer-events-none opacity-40" : ""
-            }`}
+            } ${flashId === doc.id ? "bg-indigo-50 dark:bg-indigo-950/40" : ""}`}
           >
             <td className="py-3 pr-4">
               <div className="flex items-center gap-3">
@@ -73,6 +89,7 @@ export function DocumentsTable({
                 hideShare={hideShare}
                 manageHref={manageHref}
                 hideDelete={!doc.canDelete}
+                hideUpdate={!doc.canUpdate}
                 onDeletingChange={(deleting) => setRowDeleting(doc.id, deleting)}
               />
             </td>

@@ -4,6 +4,7 @@ import { revalidatePath } from "next/cache";
 import { createSupabaseServerClient } from "@/lib/supabase/server";
 import { getCurrentUser } from "@/lib/auth/current-user";
 import { getManagedFolderIds, getOrganizationsForUser } from "@/lib/data/organizations";
+import { logAuditEvent } from "@/lib/data/audit-log";
 
 export type ActionResult = { success: true } | { success: false; error: string };
 
@@ -81,7 +82,7 @@ export async function shareFileDirectly(fileId: string, email: string): Promise<
 
   const supabase = createSupabaseServerClient();
 
-  const { data: file } = await supabase.from("files").select("owner_id").eq("id", fileId).maybeSingle();
+  const { data: file } = await supabase.from("files").select("owner_id, original_name").eq("id", fileId).maybeSingle();
   if (!file) return { success: false, error: "File not found." };
   if (file.owner_id !== user.id) return { success: false, error: "Only the file owner can share it." };
 
@@ -101,7 +102,7 @@ export async function shareFileDirectly(fileId: string, email: string): Promise<
   const normalizedEmail = email.trim().toLowerCase();
   const { data: targetUser } = await supabase
     .from("users")
-    .select("id")
+    .select("id, email, full_name")
     .eq("email", normalizedEmail)
     .maybeSingle();
   if (!targetUser) return { success: false, error: "No SecureShare account found for that email." };
@@ -119,6 +120,20 @@ export async function shareFileDirectly(fileId: string, email: string): Promise<
     return { success: false, error: "Could not share file." };
   }
 
+  await logAuditEvent({
+    eventType: "share_granted",
+    actorId: user.id,
+    targetUserId: targetUser.id,
+    fileId,
+    detail: {
+      actorName: user.full_name,
+      actorEmail: user.email,
+      targetName: targetUser.full_name,
+      targetEmail: targetUser.email,
+      fileName: file.original_name,
+    },
+  });
+
   revalidatePath("/dashboard", "layout");
   return { success: true };
 }
@@ -129,9 +144,11 @@ export async function revokeDirectShare(fileId: string, userId: string): Promise
 
   const supabase = createSupabaseServerClient();
 
-  const { data: file } = await supabase.from("files").select("owner_id").eq("id", fileId).maybeSingle();
+  const { data: file } = await supabase.from("files").select("owner_id, original_name").eq("id", fileId).maybeSingle();
   if (!file) return { success: false, error: "File not found." };
   if (file.owner_id !== user.id) return { success: false, error: "Only the file owner can revoke access." };
+
+  const { data: targetUser } = await supabase.from("users").select("email, full_name").eq("id", userId).maybeSingle();
 
   const { error } = await supabase
     .from("file_permissions")
@@ -140,6 +157,20 @@ export async function revokeDirectShare(fileId: string, userId: string): Promise
     .eq("user_id", userId);
 
   if (error) return { success: false, error: "Could not revoke access." };
+
+  await logAuditEvent({
+    eventType: "share_revoked",
+    actorId: user.id,
+    targetUserId: userId,
+    fileId,
+    detail: {
+      actorName: user.full_name,
+      actorEmail: user.email,
+      targetName: targetUser?.full_name,
+      targetEmail: targetUser?.email,
+      fileName: file.original_name,
+    },
+  });
 
   revalidatePath("/dashboard", "layout");
   return { success: true };

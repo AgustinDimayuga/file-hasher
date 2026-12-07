@@ -6,6 +6,7 @@ import { revalidatePath } from "next/cache";
 import { createSupabaseServerClient } from "@/lib/supabase/server";
 import { signSessionToken } from "@/lib/auth/jwt";
 import { SESSION_COOKIE } from "@/lib/auth/constants";
+import { logAuditEvent } from "@/lib/data/audit-log";
 
 const BCRYPT_ROUNDS = 12;
 const SESSION_MAX_AGE_SECONDS = 60 * 60 * 24 * 7;
@@ -64,6 +65,13 @@ export async function signUp(_prevState: AuthResult | null, formData: FormData):
 
   const token = signSessionToken({ sub: user.id, email: user.email });
   await setSessionCookie(token);
+
+  await logAuditEvent({
+    eventType: "login_success",
+    actorId: user.id,
+    detail: { actorName: `${firstName} ${lastName}`, actorEmail: user.email },
+  });
+
   revalidatePath("/dashboard", "layout");
 
   return { success: true, token };
@@ -83,17 +91,34 @@ export async function logIn(_prevState: AuthResult | null, formData: FormData): 
 
   const { data: user } = await supabase
     .from("users")
-    .select("id, email, password_hash")
+    .select("id, email, password_hash, full_name")
     .eq("email", email)
     .maybeSingle();
 
-  if (!user) return genericError;
+  if (!user) {
+    await logAuditEvent({ eventType: "login_failed", actorId: null, detail: { actorEmail: email } });
+    return genericError;
+  }
 
   const passwordMatches = await bcrypt.compare(passphrase, user.password_hash);
-  if (!passwordMatches) return genericError;
+  if (!passwordMatches) {
+    await logAuditEvent({
+      eventType: "login_failed",
+      actorId: user.id,
+      detail: { actorName: user.full_name, actorEmail: user.email },
+    });
+    return genericError;
+  }
 
   const token = signSessionToken({ sub: user.id, email: user.email });
   await setSessionCookie(token);
+
+  await logAuditEvent({
+    eventType: "login_success",
+    actorId: user.id,
+    detail: { actorName: user.full_name, actorEmail: user.email },
+  });
+
   revalidatePath("/dashboard", "layout");
 
   return { success: true, token };

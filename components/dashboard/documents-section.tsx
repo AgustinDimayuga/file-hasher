@@ -7,11 +7,15 @@ export function DocumentsSection({
   sectionTitle,
   sectionDescription,
   documents,
+  destinationKey,
+  highlightId,
 }: {
   pageTitle: string;
   sectionTitle: string;
   sectionDescription: string;
   documents: DashboardDocument[];
+  destinationKey?: string;
+  highlightId?: string;
 }) {
   return (
     <>
@@ -23,7 +27,7 @@ export function DocumentsSection({
           <h2 className="text-lg font-semibold">{sectionTitle}</h2>
           <p className="mt-1 text-sm text-zinc-500">{sectionDescription}</p>
           <div className="mt-4">
-            <DocumentsTable documents={documents} />
+            <DocumentsTable documents={documents} destinationKey={destinationKey} highlightId={highlightId} />
           </div>
         </section>
       </main>
