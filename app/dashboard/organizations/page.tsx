@@ -13,11 +13,9 @@ export default async function OrganizationsPage() {
   return (
     <>
       <TopBar />
-      <main className="flex-1 px-8 py-6">
-        <h1 className="text-2xl font-semibold">Organizations</h1>
-
+      <main className="flex-1 px-8">
         <section className="mt-10">
-          <h2 className="text-lg font-semibold">Your organizations</h2>
+          <h2 className="text-4xl font-semibold">Your organizations</h2>
           <p className="mt-1 text-sm text-zinc-500">Groups you own or belong to, for sharing files by role.</p>
           <div className="mt-4">
             <OrganizationsList organizations={organizations} />

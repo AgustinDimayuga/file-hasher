@@ -1,6 +1,6 @@
 "use client";
 
-import { LayoutDashboard, LogOut, Settings } from "lucide-react";
+import { LayoutDashboard, LogOut} from "lucide-react";
 import Link from "next/link";
 import { usePathname, useRouter } from "next/navigation";
 import { logOut } from "@/lib/actions/auth";
@@ -64,14 +64,6 @@ export function Sidebar({ user, navSections }: { user: DashboardUser; navSection
           </div>
         ))}
       </nav>
-
-      <Link
-        href="/dashboard/settings"
-        className="flex items-center gap-2 rounded-lg px-3 py-2 text-sm text-zinc-600 hover:bg-zinc-100 dark:text-zinc-300 dark:hover:bg-zinc-900"
-      >
-        <Settings className="h-4 w-4" />
-        Settings
-      </Link>
 
       <button
         onClick={handleLogOut}

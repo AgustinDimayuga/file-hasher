@@ -3,7 +3,7 @@
 import { useEffect, useRef, useState, useTransition } from "react";
 import { useRouter } from "next/navigation";
 import Link from "next/link";
-import { Download, Loader2, MoreVertical, RefreshCw, Share2, ShieldCheck, Trash2 } from "lucide-react";
+import { Download, Loader2, MoreVertical, RefreshCw, UserPlus, ShieldCheck, Trash2 } from "lucide-react";
 import { DownloadProgressModal, type DownloadStage } from "./download-progress-modal";
 import { ConfirmDialog } from "./confirm-dialog";
 import { ShareFileDialog } from "./share-file-dialog";
@@ -148,6 +148,8 @@ export function RowActions({
         {deleting ? <Loader2 className="h-4 w-4 animate-spin" /> : <MoreVertical className="h-4 w-4" />}
       </button>
 
+      
+
       {open && (
         <div className="absolute right-0 z-10 mt-1 w-36 rounded-lg border border-zinc-200 bg-white py-1 shadow-lg dark:border-zinc-800 dark:bg-zinc-900">
           <button onClick={handleDownload} className={itemClassName}>
@@ -181,7 +183,7 @@ export function RowActions({
                 }}
                 className={itemClassName}
               >
-                <Share2 className="h-3.5 w-3.5" />
+                <UserPlus className="h-3.5 w-3.5" />
                 Share
               </button>
             )

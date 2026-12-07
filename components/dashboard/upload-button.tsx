@@ -47,7 +47,7 @@ export function UploadButton() {
         type="button"
         disabled={pending}
         onClick={() => setPhase("picking")}
-        className="flex w-full items-center justify-center gap-2 rounded-lg bg-indigo-600 px-4 py-2 text-sm font-medium text-white hover:bg-indigo-700 disabled:opacity-60"
+        className="flex w-full items-center justify-center gap-2 rounded-lg cursor-pointer bg-indigo-600 px-4 py-2 text-sm font-medium text-white hover:bg-indigo-700 disabled:opacity-60"
       >
         {pending ? <Loader2 className="h-4 w-4 animate-spin" /> : <Upload className="h-4 w-4" />}
         {pending ? "Uploading..." : "Upload files"}

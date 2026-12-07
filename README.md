@@ -1,1 +1,1 @@
-# file-hasher
+# SecureShare

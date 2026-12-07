@@ -13,11 +13,9 @@ export default async function InvitationsPage() {
   return (
     <>
       <TopBar />
-      <main className="flex-1 px-8 py-6">
-        <h1 className="text-2xl font-semibold">Invitations</h1>
-
+      <main className="flex-1 px-8">
         <section className="mt-10">
-          <h2 className="text-lg font-semibold">Pending invitations</h2>
+          <h2 className="text-4xl font-semibold">Pending invitations</h2>
           <p className="mt-1 text-sm text-zinc-500">Organizations that have invited you to join.</p>
           <div className="mt-4">
             <InvitationsList invites={invites} />
