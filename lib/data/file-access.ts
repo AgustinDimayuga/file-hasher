@@ -1,7 +1,8 @@
+import { cache } from "react";
 import { createSupabaseServerClient } from "@/lib/supabase/server";
 import { buildDescendantClosure, expandFolderIds } from "@/lib/data/folder-tree";
 
-export async function getOrgAccessibleFileIds(userId: string): Promise<string[]> {
+export const getOrgAccessibleFileIds = cache(async (userId: string): Promise<string[]> => {
   const supabase = createSupabaseServerClient();
 
   const [{ data: memberships }, { data: ownedOrgs }] = await Promise.all([
@@ -68,7 +69,7 @@ export async function getOrgAccessibleFileIds(userId: string): Promise<string[]>
 
   const ownedFileIdSet = new Set((ownedFiles ?? []).map((f) => f.id));
   return Array.from(fileIds).filter((id) => !ownedFileIdSet.has(id));
-}
+});
 
 export async function canUserAccessFile(userId: string, fileId: string): Promise<boolean> {
   const supabase = createSupabaseServerClient();

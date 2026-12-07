@@ -6,6 +6,7 @@ import Link from "next/link";
 import { ArrowLeft, ChevronDown, ChevronRight, RefreshCw, Search } from "lucide-react";
 import type { AuditLogEntry, AuditEventType } from "@/lib/data/audit-log";
 import { EVENT_TYPE_LABELS } from "@/lib/data/audit-log";
+import { Checkbox } from "@/components/ui/checkbox";
 
 const RANGE_OPTIONS: { value: string; label: string }[] = [
   { value: "1h", label: "Last hour" },
@@ -188,11 +189,9 @@ export function AuditLogView({
                   className="flex cursor-pointer items-center justify-between gap-2 rounded px-1 py-1 text-sm hover:bg-zinc-100 dark:hover:bg-zinc-800"
                 >
                   <span className="flex items-center gap-2 truncate">
-                    <input
-                      type="checkbox"
+                    <Checkbox
                       checked={selectedEventTypes.has(eventType)}
                       onChange={() => toggleEventType(eventType)}
-                      className="h-3.5 w-3.5 rounded border-zinc-300 dark:border-zinc-600"
                     />
                     <span className={`h-1.5 w-1.5 shrink-0 rounded-full ${TONE_DOT_CLASSES[toneForEvent(eventType)]}`} />
                     <span className="truncate text-zinc-600 dark:text-zinc-300">{EVENT_TYPE_LABELS[eventType]}</span>

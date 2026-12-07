@@ -1,3 +1,4 @@
+import { cache } from "react";
 import { createSupabaseServerClient } from "@/lib/supabase/server";
 import { buildDescendantClosure, expandFolderIds, type FolderNode } from "@/lib/data/folder-tree";
 import { FILE_SELECT, toDisplayDocument, type FileRow } from "@/lib/data/file-display";
@@ -75,7 +76,7 @@ export type UserOrgAccess =
   | { roleId: string; canManageMembers: boolean; canGrantFileAccess: boolean }
   | null;
 
-export async function getUserRoleInOrg(orgId: string, userId: string): Promise<UserOrgAccess> {
+export const getUserRoleInOrg = cache(async (orgId: string, userId: string): Promise<UserOrgAccess> => {
   const supabase = createSupabaseServerClient();
 
   const { data: org } = await supabase.from("organizations").select("owner_id").eq("id", orgId).maybeSingle();
@@ -84,17 +85,15 @@ export async function getUserRoleInOrg(orgId: string, userId: string): Promise<U
 
   const { data: membership } = await supabase
     .from("organization_members")
-    .select("role_id")
+    .select("role_id, organization_roles(id, can_manage_members, can_grant_file_access)")
     .eq("org_id", orgId)
     .eq("user_id", userId)
-    .maybeSingle();
-  if (!membership) return null;
-
-  const { data: role } = await supabase
-    .from("organization_roles")
-    .select("id, can_manage_members, can_grant_file_access")
-    .eq("id", membership.role_id)
-    .maybeSingle();
+    .maybeSingle()
+    .overrideTypes<{
+      role_id: string;
+      organization_roles: { id: string; can_manage_members: boolean; can_grant_file_access: boolean } | null;
+    }>();
+  const role = membership?.organization_roles;
   if (!role) return null;
 
   return {
@@ -102,15 +101,15 @@ export async function getUserRoleInOrg(orgId: string, userId: string): Promise<U
     canManageMembers: role.can_manage_members,
     canGrantFileAccess: role.can_grant_file_access,
   };
-}
+});
 
-export async function getOrgFolderNodes(orgId: string): Promise<FolderNode[]> {
+export const getOrgFolderNodes = cache(async (orgId: string): Promise<FolderNode[]> => {
   const supabase = createSupabaseServerClient();
   const { data } = await supabase.from("organization_folders").select("id, parent_folder_id").eq("org_id", orgId);
   return (data ?? []).map((f) => ({ id: f.id, parentFolderId: f.parent_folder_id }));
-}
+});
 
-export async function getAccessibleFolderIds(orgId: string, userId: string): Promise<"all" | string[]> {
+export const getAccessibleFolderIds = cache(async (orgId: string, userId: string): Promise<"all" | string[]> => {
   const access = await getUserRoleInOrg(orgId, userId);
   if (access === "owner") return "all";
   if (!access) return [];
@@ -123,7 +122,7 @@ export async function getAccessibleFolderIds(orgId: string, userId: string): Pro
 
   const closure = buildDescendantClosure(folders);
   return Array.from(expandFolderIds((data ?? []).map((row) => row.folder_id), closure));
-}
+});
 
 export async function canAccessFolder(orgId: string, userId: string, folderId: string | null): Promise<boolean> {
   if (folderId === null) return (await getUserRoleInOrg(orgId, userId)) !== null;
@@ -163,7 +162,7 @@ export async function getOrgFolderTree(orgId: string): Promise<FolderTreeEntry[]
   return result;
 }
 
-export async function getManagedFolderIds(orgId: string, userId: string): Promise<"all" | string[]> {
+export const getManagedFolderIds = cache(async (orgId: string, userId: string): Promise<"all" | string[]> => {
   const access = await getUserRoleInOrg(orgId, userId);
   if (access === "owner") return "all";
   if (!access) return [];
@@ -177,7 +176,7 @@ export async function getManagedFolderIds(orgId: string, userId: string): Promis
 
   const closure = buildDescendantClosure(folders);
   return Array.from(expandFolderIds((data ?? []).map((row) => row.folder_id), closure));
-}
+});
 
 export type OrgBrowseView = {
   orgId: string;
@@ -446,10 +445,23 @@ export async function getFolderManageView(
   ]);
 
   const roleIds = (roles ?? []).map((r) => r.id);
-  const { data: roleFolders } =
+  const userIds = Array.from(new Set((members ?? []).map((m) => m.user_id)));
+  const fileIds = (sharedFiles ?? []).map((f) => f.file_id);
+
+  const [{ data: roleFolders }, { data: users }, { data: fileRows }, { data: exceptionRows }] = await Promise.all([
     roleIds.length > 0
-      ? await supabase.from("organization_role_folders").select("role_id, folder_id, can_manage").in("role_id", roleIds)
-      : { data: [] as { role_id: string; folder_id: string; can_manage: boolean }[] };
+      ? supabase.from("organization_role_folders").select("role_id, folder_id, can_manage").in("role_id", roleIds)
+      : Promise.resolve({ data: [] as { role_id: string; folder_id: string; can_manage: boolean }[] }),
+    userIds.length > 0
+      ? supabase.from("users").select("id, email, full_name").in("id", userIds)
+      : Promise.resolve({ data: [] as { id: string; email: string; full_name: string }[] }),
+    fileIds.length > 0
+      ? supabase.from("files").select("id, original_name").in("id", fileIds)
+      : Promise.resolve({ data: [] as { id: string; original_name: string }[] }),
+    fileIds.length > 0
+      ? supabase.from("file_permissions").select("file_id, user_id").in("file_id", fileIds)
+      : Promise.resolve({ data: [] as { file_id: string; user_id: string }[] }),
+  ]);
 
   const folderGrantsByRole = new Map<string, FolderGrant[]>();
   for (const rf of roleFolders ?? []) {
@@ -470,26 +482,10 @@ export async function getFolderManageView(
       .map((role) => role.id),
   );
 
-  const userIds = Array.from(new Set((members ?? []).map((m) => m.user_id)));
-  const { data: users } =
-    userIds.length > 0
-      ? await supabase.from("users").select("id, email, full_name").in("id", userIds)
-      : { data: [] as { id: string; email: string; full_name: string }[] };
   const userById = new Map((users ?? []).map((u) => [u.id, u]));
   const roleById = new Map((roles ?? []).map((r) => [r.id, r]));
   const memberIdByUserId = new Map((members ?? []).map((m) => [m.user_id, m.id]));
-
-  const fileIds = (sharedFiles ?? []).map((f) => f.file_id);
-  const { data: fileRows } =
-    fileIds.length > 0
-      ? await supabase.from("files").select("id, original_name").in("id", fileIds)
-      : { data: [] as { id: string; original_name: string }[] };
   const fileById = new Map((fileRows ?? []).map((f) => [f.id, f]));
-
-  const { data: exceptionRows } =
-    fileIds.length > 0
-      ? await supabase.from("file_permissions").select("file_id, user_id").in("file_id", fileIds)
-      : { data: [] as { file_id: string; user_id: string }[] };
 
   const exceptionsByFile = new Map<string, { memberId: string; fullName: string }[]>();
   for (const row of exceptionRows ?? []) {
@@ -627,7 +623,7 @@ export async function getPendingInvitesForUser(userId: string): Promise<PendingI
   }));
 }
 
-export async function getOrganizationsForUser(userId: string): Promise<OrgSummary[]> {
+export const getOrganizationsForUser = cache(async (userId: string): Promise<OrgSummary[]> => {
   const supabase = createSupabaseServerClient();
 
   const [{ data: ownedOrgs }, { data: memberships }] = await Promise.all([
@@ -683,7 +679,7 @@ export async function getOrganizationsForUser(userId: string): Promise<OrgSummar
   }
 
   return Array.from(summaries.values()).sort((a, b) => a.name.localeCompare(b.name));
-}
+});
 
 export async function getOrganizationDetail(
   orgId: string,
@@ -733,14 +729,18 @@ export async function getOrganizationDetail(
     ]),
   );
   const fileIds = (sharedFiles ?? []).map((f) => f.file_id);
+  const memberUserIds = (members ?? []).map((m) => m.user_id);
 
-  const [{ data: users }, { data: files }] = await Promise.all([
+  const [{ data: users }, { data: files }, { data: exceptionRows }] = await Promise.all([
     userIds.length > 0
       ? supabase.from("users").select("id, email, full_name").in("id", userIds)
       : Promise.resolve({ data: [] as { id: string; email: string; full_name: string }[] }),
     fileIds.length > 0
       ? supabase.from("files").select("id, original_name").in("id", fileIds)
       : Promise.resolve({ data: [] as { id: string; original_name: string }[] }),
+    fileIds.length > 0 && memberUserIds.length > 0
+      ? supabase.from("file_permissions").select("file_id, user_id").in("file_id", fileIds).in("user_id", memberUserIds)
+      : Promise.resolve({ data: [] as { file_id: string; user_id: string }[] }),
   ]);
 
   const userById = new Map((users ?? []).map((u) => [u.id, u]));
@@ -780,16 +780,6 @@ export async function getOrganizationDetail(
   }
 
   const memberIdByUserId = new Map((members ?? []).map((m) => [m.user_id, m.id]));
-  const memberUserIds = (members ?? []).map((m) => m.user_id);
-
-  const { data: exceptionRows } =
-    fileIds.length > 0 && memberUserIds.length > 0
-      ? await supabase
-          .from("file_permissions")
-          .select("file_id, user_id")
-          .in("file_id", fileIds)
-          .in("user_id", memberUserIds)
-      : { data: [] as { file_id: string; user_id: string }[] };
 
   const exceptionsByFile = new Map<string, { memberId: string; fullName: string }[]>();
   for (const row of exceptionRows ?? []) {

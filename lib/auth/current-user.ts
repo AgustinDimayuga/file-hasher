@@ -1,3 +1,4 @@
+import { cache } from "react";
 import { cookies } from "next/headers";
 import { createSupabaseServerClient } from "@/lib/supabase/server";
 import { verifySessionToken } from "./jwt";
@@ -9,7 +10,7 @@ export type CurrentUser = {
   full_name: string;
 };
 
-export async function getCurrentUser(): Promise<CurrentUser | null> {
+export const getCurrentUser = cache(async (): Promise<CurrentUser | null> => {
   const token = (await cookies()).get(SESSION_COOKIE)?.value;
   if (!token) return null;
 
@@ -26,4 +27,4 @@ export async function getCurrentUser(): Promise<CurrentUser | null> {
   if (error || !data) return null;
 
   return data;
-}
+});
