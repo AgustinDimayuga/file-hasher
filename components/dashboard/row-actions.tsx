@@ -141,14 +141,6 @@ export function RowActions({
 
   return (
     <div ref={ref} className="relative">
-      {/* <button
-        onClick={() => setOpen((value) => !value)}
-        disabled={deleting}
-        className="rounded p-1 text-zinc-400 hover:bg-zinc-100 disabled:opacity-60 dark:hover:bg-zinc-800"
-      >
-        {deleting ? <Loader2 className="h-4 w-4 animate-spin" /> : <MoreVertical className="h-4 w-4" />}
-      </button> */}
-
       <div className="flex gap-1.5">
         <button title="Download" onClick={handleDownload} className={itemClassName}>
           <Download className="h-4 w-4" />

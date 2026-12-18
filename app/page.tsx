@@ -74,7 +74,7 @@ export default function LoginPage() {
         <button
           type="submit"
           disabled={isPending}
-          className="mt-6 flex w-full items-center justify-center gap-2 rounded-lg bg-indigo-600 px-4 py-2 text-sm font-medium text-white hover:bg-indigo-700 disabled:opacity-60"
+          className="cursor-pointer mt-6 flex w-full items-center justify-center gap-2 rounded-lg bg-indigo-600 px-4 py-2 text-sm font-medium text-white hover:bg-indigo-700 disabled:opacity-60"
         >
           {isPending && <Spinner className="h-4 w-4" />}
           {isPending ? "Logging in..." : "Log in"}
@@ -82,7 +82,7 @@ export default function LoginPage() {
 
         <p className="mt-4 text-center text-sm text-zinc-500">
           Don&apos;t have an account?{" "}
-          <Link href="/signup" className="font-medium text-indigo-600 hover:underline">
+          <Link href="/signup" className="cursor-pointer font-medium text-indigo-600 hover:underline">
             Sign up
           </Link>
         </p>

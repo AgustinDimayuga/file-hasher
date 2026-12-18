@@ -43,7 +43,7 @@ export function InvitationsList({ invites }: { invites: PendingInvite[] }) {
   }
 
   if (invites.length === 0) {
-    return <p className="text-sm text-zinc-500">You have no pending invitations.</p>;
+    return <p className="text-lg text-zinc-500">You have no pending invitations.</p>;
   }
 
   return (

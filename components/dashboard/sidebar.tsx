@@ -1,6 +1,6 @@
 "use client";
 
-import { LayoutDashboard, LogOut} from "lucide-react";
+import { LayoutDashboard, Pencil, LogOut} from "lucide-react";
 import Link from "next/link";
 import { usePathname, useRouter } from "next/navigation";
 import { logOut } from "@/lib/actions/auth";
@@ -65,9 +65,17 @@ export function Sidebar({ user, navSections }: { user: DashboardUser; navSection
         ))}
       </nav>
 
+      <Link
+       href="/dashboard/change-passphrase"
+        className="flex items-center gap-2 rounded-lg cursor-pointer px-3 py-2 text-sm text-zinc-600 hover:bg-zinc-100 dark:text-zinc-300 dark:hover:bg-zinc-900"
+      >
+        <Pencil className="h-4 w-4" />
+        Change passphrase
+      </Link>
+
       <button
         onClick={handleLogOut}
-        className="flex items-center gap-2 rounded-lg px-3 py-2 text-sm text-zinc-600 hover:bg-zinc-100 dark:text-zinc-300 dark:hover:bg-zinc-900"
+        className="flex items-center gap-2 rounded-lg cursor-pointer px-3 py-2 text-sm text-zinc-600 hover:bg-zinc-100 dark:text-zinc-300 dark:hover:bg-zinc-900"
       >
         <LogOut className="h-4 w-4" />
         Log out

@@ -87,7 +87,7 @@ export function SearchBar() {
           onChange={(event) => setQuery(event.target.value)}
           onFocus={() => query.trim() && setOpen(true)}
           onKeyDown={handleKeyDown}
-          placeholder="Search for documents, files, etc"
+          placeholder="Search for files"
           className="w-full bg-transparent text-sm outline-none placeholder:text-zinc-400"
         />
         {loading && <Loader2 className="h-3.5 w-3.5 shrink-0 animate-spin text-zinc-400" />}

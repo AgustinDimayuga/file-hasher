@@ -1,13 +1,13 @@
 import { NextResponse } from "next/server";
 import type { NextRequest } from "next/server";
 import { SESSION_COOKIE } from "@/lib/auth/constants";
-import { verifySessionToken } from "@/lib/auth/jwt";
+import { getSessionUser } from "@/lib/auth/current-user";
 
 const PUBLIC_ONLY_PATHS = ["/", "/signup"];
 
-export function proxy(request: NextRequest) {
+export async function proxy(request: NextRequest) {
   const token = request.cookies.get(SESSION_COOKIE)?.value;
-  const hasValidSession = Boolean(token && verifySessionToken(token));
+  const hasValidSession = Boolean(await getSessionUser(token));
   const { pathname } = request.nextUrl;
 
   if (token && !hasValidSession) {

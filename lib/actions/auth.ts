@@ -19,7 +19,7 @@ function isValidEmail(email: string): boolean {
 
 async function setSessionCookie(token: string) {
   (await cookies()).set(SESSION_COOKIE, token, {
-    httpOnly: false,
+    httpOnly: true,
     sameSite: "lax",
     secure: process.env.NODE_ENV === "production",
     path: "/",
@@ -56,14 +56,14 @@ export async function signUp(_prevState: AuthResult | null, formData: FormData):
   const { data: user, error } = await supabase
     .from("users")
     .insert({ email, password_hash: passwordHash, full_name: `${firstName} ${lastName}` })
-    .select("id, email")
+    .select("id, email, session_version")
     .single();
 
   if (error || !user) {
     return { success: false, error: "Could not create account." };
   }
 
-  const token = signSessionToken({ sub: user.id, email: user.email });
+  const token = signSessionToken({ sub: user.id, email: user.email, sessionVersion: user.session_version});
   await setSessionCookie(token);
 
   await logAuditEvent({
@@ -91,7 +91,7 @@ export async function logIn(_prevState: AuthResult | null, formData: FormData): 
 
   const { data: user } = await supabase
     .from("users")
-    .select("id, email, password_hash, full_name")
+    .select("id, email, password_hash, full_name, session_version")
     .eq("email", email)
     .maybeSingle();
 
@@ -110,7 +110,7 @@ export async function logIn(_prevState: AuthResult | null, formData: FormData): 
     return genericError;
   }
 
-  const token = signSessionToken({ sub: user.id, email: user.email });
+  const token = signSessionToken({ sub: user.id, email: user.email, sessionVersion: user.session_version});
   await setSessionCookie(token);
 
   await logAuditEvent({

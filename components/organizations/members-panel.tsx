@@ -77,7 +77,7 @@ export function MembersPanel({ organization }: { organization: OrganizationDetai
         {canManageAnyRole && (
           <button
             onClick={() => setInviting(true)}
-            className="flex items-center gap-2 rounded-lg bg-indigo-600 px-3 py-1.5 text-sm font-medium text-white hover:bg-indigo-700"
+            className="flex items-center gap-2 rounded-lg cursor-pointer bg-indigo-600 px-3 py-1.5 text-sm font-medium text-white hover:bg-indigo-700"
           >
             <Plus className="h-3.5 w-3.5" />
             Invite member
